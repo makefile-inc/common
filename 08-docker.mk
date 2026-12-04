@@ -2,6 +2,7 @@
 # license that can be found in the LICENSE file.
 
 __DEFAULT_COMPOSE_FILE = $(CURDIR)/docker-compose.yaml
+__DEFAULT_DOCKER_FILE = $(CURDIR)/Dockerfile
 
 ##@ Common. Docker and docker compose
 
@@ -9,36 +10,67 @@ __DEFAULT_COMPOSE_FILE = $(CURDIR)/docker-compose.yaml
 #   docker_slugify_tag - prepare string for using as docker tag  
 #     Arguments:
 #       $1 - string for slugify
-# 	get_compose_file - get docker compose file from env COMPOSE_FILE or $(CURDIR)/docker-compose.yaml
-#	  Arguments: do not take any arguments
-#	check_compose_params - prepare general args for run docker compose
-# 	    Get docker compose file with get_compose_file and check it exist.
-# 	    If passed COMPOSE_ENV env, check that file is exist and add --env-file arg
-# 	    If COMPOSE_ENV not exists, print that file is not exist and
-# 	    if passed COMPOSE_ENV_EXAMPLE env, print usage this example file for create COMPOSE_ENV file
+#   docker_build - build docker image with tag 
 #     Arguments:
-#       $1 - array name for set args
-#	run_compose - run docker compose and returns docker compose exit code.
+#       $1 - tag
+#            Can be passed via env DOCKER_IMAGE_BUILD_TAG
+#            Required.
+#       $2 - build args dict name. Optional
+#       $3 - docker file to build
+#            Can be passed via env DOCKER_IMAGE_BUILD_FILE
+#            Optional. By default $(CURDIR)/Dockerfile
+#       $4 - docker context
+#            Can be passed via env DOCKER_IMAGE_BUILD_CONTEXT
+#            Optional. By default '.'
+#       Also, can be passed env DOCKER_IMAGE_BUILD_AND_PUSH=true
+#       for push after build
+#   docker_build_tag_consume - build docker image with tag consume function  
 #     Arguments:
-#       $1 - array name for set args, which passed to check_compose_params
-#       Another arguments passed to docker compose after general params
+#       $1 - tag consume function name. docker file pass to function as first arg
+#            Can be passed via env DOCKER_IMAGE_BUILD_TAG_FUNC
+#            Required.
+#       $2 - build args dict name. Optional
+#       $3 - docker file to build
+#            Can be passed via env DOCKER_IMAGE_BUILD_FILE
+#            Optional. By default $(CURDIR)/Dockerfile
+#       $4 - docker context
+#            Can be passed via env DOCKER_IMAGE_BUILD_CONTEXT
+#            Optional. By default '.'
+#       Also, can be passed env DOCKER_IMAGE_BUILD_AND_PUSH=true
+#       for push after build
+#   docker_build_and_push - build and push docker image 
+#     Arguments:
+#       $1  - docker build function
+#             Should be docker_build_tag_consume or docker_build
+#             Required
+#       $... - another args passed to docker build function
 #   get_containers_with_labels_obj - returns json array with docker containers but Labels is object
 #	  Arguments: do not take any arguments
 #   get_containers_by_label - returns json array (returned from get_containers_with_labels_obj) with docker containers filtered by label
 #     Arguments:
 #       $1 - label key
 #       $2 - label val
-#   get_docker_compose_containers - returns json array (returned from get_containers_with_labels_obj) for docker compose file
-#     Arguments:
-#       $1 - compose file path
-#   has_not_docker_compose_containers - returns 0 if docker compose file has not containers
-#     Arguments:
-#       $1 - compose file path
+# Example:
+# _test/docker: export DOCKER_IMAGE_BUILD_TAG = nmit212/makefile-common:test
+# _test/docker: export DOCKER_IMAGE_BUILD_FILE = $(CURDIR)/docker/Dockerfile
+# _test/docker: export DOCKER_IMAGE_BUILD_CONTEXT = $(CURDIR)/docker
+# _test/docker:
+# 	@${INCLUDE_DOCKER_UTILS} \
+# 	declare -A my_dict=(); \
+# 	my_dict["FIRST_ARG"]="first"; \
+# 	my_dict["SECOND_ARG"]="second"; \
+# 	function tag_c() { \
+# 		echo_info "Passed docker file: '$$1'"; \
+# 		echo -n "nmit212/makefile-common:consume-1"; \
+# 	}; \
+# 	if ! docker_build_and_push docker_build_tag_consume "tag_c"; then \
+# 		exit_with_err "Build failed"; \
+# 	fi
 # Example include:
 #   @${INCLUDE_DOCKER_UTILS} \ - slash is required!
 # Can be included multiple times because sh redeclare function without error
 define INCLUDE_DOCKER_UTILS
-${INCLUDE_ECHO} \
+${INCLUDE_BASH} \
 function docker_slugify_tag() { \
 	local input="$$1"; \
 	local slug="$${input,,}"; \
@@ -52,52 +84,185 @@ function docker_slugify_tag() { \
 	slug="$${slug%-}"; \
 	echo -n "$${slug:0:128}"; \
 }; \
-function get_compose_file() { \
-	local compose_file="$${COMPOSE_FILE:-}"; \
-	if [ -z "$$compose_file" ]; then \
-		compose_file="$(__DEFAULT_COMPOSE_FILE)"; \
+function __docker_push() { \
+	local tag="$$1"; \
+	local ret_code="0"; \
+	if docker image push "$$tag"; then \
+		return 0; \
+	else \
+		ret_code="$$?"; \
 	fi; \
-	echo -n "$$compose_file"; \
+	echo_error "cannot push image '$$tag'"; \
+	return "$$ret_code"; \
 }; \
-function check_compose_params() { \
-	local run_array_name="$$1"; \
-	if [ -z "$$run_array_name" ]; then \
-		exit_with_err "run array dest name not passed as first argument"; \
+function __docker_push_if_set_env() { \
+	local tag="$$1"; \
+	if [ -z "$${DOCKER_IMAGE_BUILD_AND_PUSH:-}" ]; then \
+		return 0; \
 	fi; \
-	local compose_file="$$(get_compose_file)"; \
-	if [ ! -f "$$compose_file" ]; then \
-		exit_with_err "COMPOSE_FILE '$$compose_file' param for run docker compose is not file"; \
+	echo_info "DOCKER_IMAGE_BUILD_AND_PUSH set. Push image '$$tag'"; \
+	__docker_push "$$tag"; \
+	return $$?; \
+}; \
+function __docker_build() { \
+	local docker_file="$$1"; \
+	local docker_context="$$2"; \
+	local tag="$$3"; \
+	local build_args_dict="$$4"; \
+	if [ ! -f "$$docker_file" ]; then \
+		echo_error "first arg docker file '$$docker_file' is not file or not found"; \
+		return 255; \
 	fi; \
-	local args_for_pass=( \
-		"-f" \
-		"$$compose_file" \
-	); \
-	if [ -n "$${COMPOSE_ENV:-}" ]; then \
-		local env_file="$$COMPOSE_ENV"; \
-		example_file="$(CURDIR)/example.env"; \
-		if [ ! -f "$$env_file" ]; then \
-			echo_err "Configuration env file '$$env_file' not found"; \
-			if [ -n "$${COMPOSE_ENV_EXAMPLE}" ]; then \
-				echo_err "Please copy '$$COMPOSE_ENV_EXAMPLE' to '$$env_file' and configure compose"; \
-			fi; \
-			exit 1; \
+	if [ -z "$$docker_context" ]; then \
+		if [ -n "$${DOCKER_IMAGE_BUILD_CONTEXT:-}" ]; then \
+			docker_context="$${DOCKER_IMAGE_BUILD_CONTEXT:-}"; \
+		else \
+			docker_context="."; \
 		fi; \
-		args_for_pass+=("--env-file"); \
-		args_for_pass+=("$$env_file"); \
 	fi; \
-	local -n __compose_dest_args="$$run_array_name"; \
-	for indx in "$${!args_for_pass[@]}"; do \
-		__compose_dest_args["$$indx"]="$${args_for_pass[$$indx]}"; \
-	done; \
+	local context_real=""; \
+	if ! context_real="$$(realpath "$$docker_context")"; then \
+		echo_error "cannot get real path of docker context '$$docker_context'"; \
+		return 255; \
+	fi; \
+	if [ ! -d "$$context_real" ]; then \
+		echo_error "docker context '$$docker_context' ($$context_real) is not dir"; \
+		return 255; \
+	fi; \
+	if [ -z "$$tag" ]; then \
+		echo_error "docker tag is empty"; \
+		return 255; \
+	fi; \
+	local -a docker_args=( \
+		"-f" \
+		"$$docker_file" \
+		"--tag" \
+		"$${tag}" \
+	); \
+	if [ -n "$$build_args_dict" ]; then \
+		if ! is_dict_var "$$build_args_dict"; then \
+			echo_error "build args dict name '$$build_args_dict' passed but not dict"; \
+			return 255; \
+		fi; \
+		local -n __build_args_dict="$$build_args_dict"; \
+		for _name in "$${!__build_args_dict[@]}"; do \
+			if [ -z "$$_name" ]; then \
+				echo_error "found empty build arg name"; \
+				return 255; \
+			fi; \
+			local _val="$${__build_args_dict[$$_name]}"; \
+			docker_args+=("--build-arg"); \
+			docker_args+=("$${_name}=$${_val}"); \
+		done; \
+	fi; \
+	docker_args+=("$$docker_context"); \
+	local docker_ret="0"; \
+	if docker build "$${docker_args[@]}"; then \
+		__docker_push_if_set_env "$$tag"; \
+		return $$?; \
+	else \
+		docker_ret="$$?"; \
+	fi; \
+	echo_error "docker build '$$docker_file' failed with exit code $$docker_ret"; \
+	return "$$docker_ret"; \
 }; \
-function run_compose() { \
-	local args_arr_name="$$1"; \
-	if [ -z "$$args_arr_name" ]; then \
-		exit_with_err "docker compose args array name not passed as first argument"; \
+function __consume_docker_file() { \
+	local docker_file="$${1:-}"; \
+	if [ -z "$$docker_file" ]; then \
+		docker_file="$${DOCKER_IMAGE_BUILD_FILE:-}"; \
+	fi; \
+	if [ -z "$$docker_file" ]; then \
+		local default_docker_file="$(__DEFAULT_DOCKER_FILE)"; \
+		echo_warn "Docker file not found in args or env DOCKER_IMAGE_BUILD_FILE use '$$default_docker_file' as default"; \
+		docker_file="$$default_docker_file"; \
+	fi; \
+	echo -n "$$docker_file"; \
+	return 0; \
+}; \
+function __consume_docker_context() { \
+	local docker_context="$${1:-}"; \
+	if [ -z "$$docker_context" ]; then \
+		docker_context="$${DOCKER_IMAGE_BUILD_CONTEXT:-}"; \
+	fi; \
+	if [ -z "$$docker_context" ]; then \
+		docker_context="."; \
+	fi; \
+	echo -n "$$docker_context"; \
+	return 0; \
+}; \
+function __consume_docker_tag() { \
+	local should_func="$$1"; \
+	local docker_file="$$2"; \
+	local tag_consume_func="$${3:-}"; \
+	local tag=""; \
+	if [[ "$$should_func" == "true" ]]; then \
+		if [ -n "$${DOCKER_IMAGE_BUILD_TAG_FUNC:-}" ]; then \
+			tag_consume_func="$${DOCKER_IMAGE_BUILD_TAG_FUNC:-}"; \
+		fi; \
+		if [ -z "$$tag_consume_func" ]; then \
+			echo_error "tag consume function not found in args or in env DOCKER_IMAGE_BUILD_TAG_FUNC"; \
+			return 255; \
+		fi; \
+		if ! is_function_declared "$$tag_consume_func"; then \
+			echo_error "tag consume function '$$tag_consume_func' is not declared"; \
+			return 255; \
+		fi; \
+		if ! tag="$$("$$tag_consume_func" "$$docker_file")"; then \
+			echo_error "tag consume function '$$tag_consume_func' returns error"; \
+			return 255; \
+		fi; \
+		if [ -z "$$tag" ]; then \
+			echo_error "tag consume function '$$tag_consume_func' returns empty tag"; \
+			return 255; \
+		fi; \
+	else \
+		if [ -z "$$tag_consume_func" ]; then \
+			tag_consume_func="$${DOCKER_IMAGE_BUILD_TAG:-}"; \
+		fi; \
+		if [ -z "$$tag_consume_func" ]; then \
+			echo_error "tag not found in args and in env DOCKER_IMAGE_BUILD_TAG"; \
+			return 255; \
+		fi; \
+		tag="$$tag_consume_func"; \
+	fi; \
+	if [ -z "$$tag" ]; then \
+		echo_error "cannot resolve tag from args"; \
+		return 255; \
+	fi; \
+	echo -n "$$tag"; \
+	return 0; \
+}; \
+function docker_build_tag_consume() { \
+	local tag_consume_func="$${1:-}"; \
+	local build_args_dict_name="$${2:-}"; \
+	local docker_file="$$(__consume_docker_file "$${3:-}")"; \
+	local docker_context="$$(__consume_docker_context "$${4:-}")"; \
+	local tag=""; \
+	if ! tag="$$(__consume_docker_tag "true" "$$docker_file" "$$tag_consume_func")"; then \
+		return 255; \
+	fi; \
+	__docker_build "$$docker_file" "$$docker_context" "$$tag" "$$build_args_dict_name"; \
+	return $$?; \
+}; \
+function docker_build() { \
+	local tag="$${1:-}"; \
+	local build_args_dict_name="$${2:-}"; \
+	local docker_file="$$(__consume_docker_file "$${3:-}")"; \
+	local docker_context="$$(__consume_docker_context "$${4:-}")"; \
+	if ! tag="$$(__consume_docker_tag "false" "$$docker_file" "$$tag")"; then \
+		return 255; \
+	fi; \
+	__docker_build "$$docker_file" "$$docker_context" "$$tag" "$$build_args_dict_name"; \
+	return $$?; \
+}; \
+function docker_build_and_push() { \
+	local build_func="$$1"; \
+	if [[ "$$build_func" != "docker_build" && "$$build_func" != "docker_build_tag_consume" ]]; then \
+		echo_error "docker build func '$$build_func' is incorrect should be docker_build or docker_build_tag_consume"; \
+		return 255; \
 	fi; \
 	shift; \
-	local -n __compose_run_args="$$args_arr_name"; \
-	docker compose "$${__compose_run_args[@]}" "$$@"; \
+	DOCKER_IMAGE_BUILD_AND_PUSH="true" "$$build_func" "$$@"; \
 	return $$?; \
 }; \
 function get_containers_with_labels_obj() { \
@@ -149,6 +314,81 @@ function get_containers_by_label() { \
 		return 1; \
 	fi; \
 	echo "$$containers_out" | "$$jq_bin" --arg lk "$$l_key" --arg lv "$$l_val" 'map(select(.Labels[$$lk] == $$lv))'; \
+	return $$?; \
+};
+endef
+
+# INCLUDE_DOCKER_COMPOSE_UTILS - add next sh functions:
+# 	get_compose_file - get docker compose file from env COMPOSE_FILE or $(CURDIR)/docker-compose.yaml
+#	  Arguments: do not take any arguments
+#	check_compose_params - prepare general args for run docker compose
+# 	    Get docker compose file with get_compose_file and check it exist.
+# 	    If passed COMPOSE_ENV env, check that file is exist and add --env-file arg
+# 	    If COMPOSE_ENV not exists, print that file is not exist and
+# 	    if passed COMPOSE_ENV_EXAMPLE env, print usage this example file for create COMPOSE_ENV file
+#     Arguments:
+#       $1 - array name for set args
+#	run_compose - run docker compose and returns docker compose exit code.
+#     Arguments:
+#       $1 - array name for set args, which passed to check_compose_params
+#       Another arguments passed to docker compose after general params
+#   get_docker_compose_containers - returns json array (returned from get_containers_with_labels_obj) for docker compose file
+#     Arguments:
+#       $1 - compose file path
+#   has_not_docker_compose_containers - returns 0 if docker compose file has not containers
+#     Arguments:
+#       $1 - compose file path
+# Example include:
+#   @${INCLUDE_DOCKER_COMPOSE_UTILS} \ - slash is required!
+# Can be included multiple times because sh redeclare function without error
+define INCLUDE_DOCKER_COMPOSE_UTILS
+${INCLUDE_DOCKER_UTILS} \
+function get_compose_file() { \
+	local compose_file="$${COMPOSE_FILE:-}"; \
+	if [ -z "$$compose_file" ]; then \
+		compose_file="$(__DEFAULT_COMPOSE_FILE)"; \
+	fi; \
+	echo -n "$$compose_file"; \
+}; \
+function check_compose_params() { \
+	local run_array_name="$$1"; \
+	if [ -z "$$run_array_name" ]; then \
+		exit_with_err "run array dest name not passed as first argument"; \
+	fi; \
+	local compose_file="$$(get_compose_file)"; \
+	if [ ! -f "$$compose_file" ]; then \
+		exit_with_err "COMPOSE_FILE '$$compose_file' param for run docker compose is not file"; \
+	fi; \
+	local args_for_pass=( \
+		"-f" \
+		"$$compose_file" \
+	); \
+	if [ -n "$${COMPOSE_ENV:-}" ]; then \
+		local env_file="$$COMPOSE_ENV"; \
+		example_file="$(CURDIR)/example.env"; \
+		if [ ! -f "$$env_file" ]; then \
+			echo_err "Configuration env file '$$env_file' not found"; \
+			if [ -n "$${COMPOSE_ENV_EXAMPLE}" ]; then \
+				echo_err "Please copy '$$COMPOSE_ENV_EXAMPLE' to '$$env_file' and configure compose"; \
+			fi; \
+			exit 1; \
+		fi; \
+		args_for_pass+=("--env-file"); \
+		args_for_pass+=("$$env_file"); \
+	fi; \
+	local -n __compose_dest_args="$$run_array_name"; \
+	for indx in "$${!args_for_pass[@]}"; do \
+		__compose_dest_args["$$indx"]="$${args_for_pass[$$indx]}"; \
+	done; \
+}; \
+function run_compose() { \
+	local args_arr_name="$$1"; \
+	if [ -z "$$args_arr_name" ]; then \
+		exit_with_err "docker compose args array name not passed as first argument"; \
+	fi; \
+	shift; \
+	local -n __compose_run_args="$$args_arr_name"; \
+	docker compose "$${__compose_run_args[@]}" "$$@"; \
 	return $$?; \
 }; \
 function get_docker_compose_containers() { \
@@ -226,7 +466,7 @@ docker/compose/run: check/installed/docker/compose ## down and up docker compose
 	@##~ COMPOSE_RUN_TARGET=TARGET   - if passed, output use COMPOSE_RUN_TARGET/stop for stop compose 
 	@##~                               and COMPOSE_RUN_TARGET/logs for output logs in detach mode.
 	@##~                               Optional
-	@${INCLUDE_DOCKER_UTILS} \
+	@${INCLUDE_DOCKER_COMPOSE_UTILS} \
 	declare -a __run_compose_args=(); \
 	check_compose_params "__run_compose_args"; \
 	compose_file="$$(get_compose_file)"; \
@@ -296,7 +536,7 @@ docker/compose/stop: docker/compose/run ## stop docker compose
 	@##~                               Optional
 	@##~ COMPOSE_REMOVE_VOLUMES=true - if passed, remove volumes.
 	@##~                               Optional
-	@${INCLUDE_DOCKER_UTILS} \
+	@${INCLUDE_DOCKER_COMPOSE_UTILS} \
 	if ! has_not_docker_compose_containers "$$COMPOSE_FILE"; then \
 		exit_with_err "Compose '$$COMPOSE_FILE' was not stop"; \
 	fi
@@ -319,7 +559,7 @@ docker/compose/logs: check/installed/docker/compose ## show logs for docker comp
 	@##~                     Optional
 	@##~ LAST=LINES_NUM    - if passed, output last numbers of logs
 	@##~                     Optional
-	@${INCLUDE_DOCKER_UTILS} \
+	@${INCLUDE_DOCKER_COMPOSE_UTILS} \
 	__logs_compose_args=(); \
 	check_compose_params "__logs_compose_args"; \
 	args=( \
