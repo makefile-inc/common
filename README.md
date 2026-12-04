@@ -70,7 +70,7 @@ Checkout to target version:
 ```bash
 pushd .
 cd makefile-common
-git fetch -a && git checkout v0.22.0
+git fetch -a && git checkout v0.23.0
 popd
 ```
 
@@ -97,7 +97,7 @@ include $(CURDIR)/makefile-common/include.mk.inc
 ## Update as submodule
 
 ```bash
-make common/git/submodule/upgrade SUBMODULE_DIR="makefile-common" CHECKOUT_TO="v0.22.0"
+make common/git/submodule/upgrade SUBMODULE_DIR="makefile-common" CHECKOUT_TO="v0.23.0"
 ```
 
 or to latest tag:
@@ -111,7 +111,7 @@ or manually:
 ```bash
 pushd .
 cd makefile-common
-git fetch -a && git checkout v0.22.0
+git fetch -a && git checkout v0.23.0
 popd
 ```
 
@@ -316,6 +316,19 @@ Next definitions can be included multiple times because sh redeclare function wi
 		@${INCLUDE_ECHO} \
   	exit_with_err "Fail!" 3
   ```
+- `INCLUDE_BASH` - add next sh functions:
+  - `is_function_declared` - check function is declared
+    
+    Arguments:
+    - `$1` - func name
+  - `is_array_var` - check that passed var name is array
+    
+    Arguments:
+    - `$1` - var name
+  - `is_dict_var`  - check that passed var name is dict
+  
+    Arguments:
+    - `$1` - var name
 - `INCLUDE_SPLIT` - add next sh functions:
     - `trim_spaces_left` - trim whitespaces from left.
 
@@ -936,6 +949,68 @@ Next definitions can be included multiple times because sh redeclare function wi
 
     Arguments:
     - `$1` - string for slugify
+
+  - `docker_build` - build docker image with tag.
+  
+    Arguments:
+    - `$1` - tag
+       
+      Can be passed via env `DOCKER_IMAGE_BUILD_TAG`
+         
+      Required.
+    - `$2` - build args dict name. Optional
+    - `$3` - docker file to build
+         
+      Can be passed via env `DOCKER_IMAGE_BUILD_FILE`
+      
+      Optional. By default `$(CURDIR)/Dockerfile`
+    - `$4` - docker context
+      
+      Can be passed via env `DOCKER_IMAGE_BUILD_CONTEXT`
+      
+      Optional. By default `.`
+
+    Also, can be passed env `DOCKER_IMAGE_BUILD_AND_PUSH=true` for push after build
+  - `docker_build_tag_consume` - build docker image with tag consume function  
+    
+    Arguments:
+    - `$1` - tag consume function name. docker file pass to function as first arg.
+      
+      Can be passed via env `DOCKER_IMAGE_BUILD_TAG_FUNC`
+      
+      Required.
+    - `$2` - build args dict name. Optional
+    - `$3` - docker file to build.
+
+      Can be passed via env `DOCKER_IMAGE_BUILD_FILE`
+      
+      Optional. By default `$(CURDIR)/Dockerfile`
+    - `$4` - docker context
+      
+      Can be passed via env DOCKER_IMAGE_BUILD_CONTEXT
+      
+      Optional. By default `.`
+    
+    Also, can be passed env `DOCKER_IMAGE_BUILD_AND_PUSH=true` for push after build
+  - `docker_build_and_push` - build and push docker image
+    Arguments:
+    - `$1`  - docker build function.
+
+      Should be `docker_build_tag_consume` or `docker_build`.
+
+      Required
+    - `$...` - another args passed to docker build function
+
+  - `get_containers_with_labels_obj` - returns json array with docker containers but Labels is object
+    
+    Arguments: do not take any arguments
+  - `get_containers_by_label` - returns json array (returned from get_containers_with_labels_obj) with docker containers filtered by label
+
+    Arguments:
+    - `$1` - label key
+    - `$2` - label val
+
+- `INCLUDE_DOCKER_COMPOSE_UTILS` - add next sh function:
   - `get_compose_file` - get docker compose file from env `COMPOSE_FILE` or `$(CURDIR)/docker-compose.yaml`
     
     Arguments: do not take any arguments
@@ -955,14 +1030,6 @@ Next definitions can be included multiple times because sh redeclare function wi
     Arguments:
     - `$1` - array name for set args, which passed to `check_compose_params`.
     - `...` - another arguments passed to docker compose after general params.
-  - `get_containers_with_labels_obj` - returns json array with docker containers but Labels is object
-    
-    Arguments: do not take any arguments
-  - `get_containers_by_label` - returns json array (returned from get_containers_with_labels_obj) with docker containers filtered by label
-
-    Arguments:
-    - `$1` - label key
-    - `$2` - label val
   - `get_docker_compose_containers` - returns json array (returned from get_containers_with_labels_obj) for docker compose file
 
     Arguments:
@@ -971,6 +1038,25 @@ Next definitions can be included multiple times because sh redeclare function wi
     
     Arguments:
     - `$1` - compose file path
+
+  Example:
+  ```Makefile
+  _test/docker: export DOCKER_IMAGE_BUILD_TAG = nmit212/makefile-common:test
+  _test/docker: export DOCKER_IMAGE_BUILD_FILE = $(CURDIR)/docker/Dockerfile
+  _test/docker: export DOCKER_IMAGE_BUILD_CONTEXT = $(CURDIR)/docker
+  _test/docker:
+		@${INCLUDE_DOCKER_UTILS} \
+		declare -A my_dict=(); \
+		my_dict["FIRST_ARG"]="first"; \
+  	my_dict["SECOND_ARG"]="second"; \
+		function tag_c() { \
+			echo_info "Passed docker file: '$$1'"; \
+			echo -n "nmit212/makefile-common:consume-1"; \
+		}; \
+		if ! docker_build_and_push docker_build_tag_consume "tag_c"; then \
+			exit_with_err "Build failed"; \
+		fi
+  ```
 
 ## Targets
 

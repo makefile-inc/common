@@ -130,3 +130,52 @@ function exit_with_err() { \
 	exit "$$exit_code"; \
 };
 endef
+
+# INCLUDE_BASH - add next sh functions:
+#   is_function_declared - check function is declared
+#     Arguments:
+#       $1 - func name
+#   is_array_var - check that passed var name is array
+#     Arguments:
+#       $1 - var name
+#   is_dict_var  - check that passed var name is dict
+#     Arguments:
+#       $1 - var name
+# Example include:
+#   @${INCLUDE_BASH} \ - slash is required!
+# Can be included multiple times because sh redeclare function without error
+define INCLUDE_BASH
+${INCLUDE_ECHO} \
+function is_function_declared() { \
+    local fun="$${1:-}"; \
+    if [ -z "$$fun" ]; then \
+        echo_error "Function is not passed"; \
+        return 1; \
+    fi; \
+    if ! declare -F "$$fun" > /dev/null; then \
+        echo_error "Function '$$fun' is not declared"; \
+        return 1; \
+    fi; \
+    return 0; \
+}; \
+function is_array_var() { \
+    local var_name="$$1"; \
+    local declare_out=""; \
+    if declare_out="$$(declare -p -- "$$var_name" 2>&1)"; then \
+        if [[ "$$declare_out" == "declare -a "* ]]; then \
+            return 0; \
+        fi; \
+    fi; \
+    return 1; \
+}; \
+function is_dict_var() { \
+    local var_name="$$1"; \
+    local declare_out=""; \
+    if declare_out="$$(declare -p -- "$$var_name" 2>&1)"; then \
+        if [[ "$$declare_out" == "declare -A "* ]]; then \
+            return 0; \
+        fi; \
+    fi; \
+    return 1; \
+};
+endef

@@ -50,6 +50,22 @@ __DEFAULT_DOCKER_FILE = $(CURDIR)/Dockerfile
 #     Arguments:
 #       $1 - label key
 #       $2 - label val
+# Example:
+# _test/docker: export DOCKER_IMAGE_BUILD_TAG = nmit212/makefile-common:test
+# _test/docker: export DOCKER_IMAGE_BUILD_FILE = $(CURDIR)/docker/Dockerfile
+# _test/docker: export DOCKER_IMAGE_BUILD_CONTEXT = $(CURDIR)/docker
+# _test/docker:
+# 	@${INCLUDE_DOCKER_UTILS} \
+# 	declare -A my_dict=(); \
+# 	my_dict["FIRST_ARG"]="first"; \
+# 	my_dict["SECOND_ARG"]="second"; \
+# 	function tag_c() { \
+# 		echo_info "Passed docker file: '$$1'"; \
+# 		echo -n "nmit212/makefile-common:consume-1"; \
+# 	}; \
+# 	if ! docker_build_and_push docker_build_tag_consume "tag_c"; then \
+# 		exit_with_err "Build failed"; \
+# 	fi
 # Example include:
 #   @${INCLUDE_DOCKER_UTILS} \ - slash is required!
 # Can be included multiple times because sh redeclare function without error
@@ -110,7 +126,7 @@ function __docker_build() { \
 		return 255; \
 	fi; \
 	if [ ! -d "$$context_real" ]; then \
-		echo_error "docker context '$$docker_context' ($$context_real) is not dir" ; \
+		echo_error "docker context '$$docker_context' ($$context_real) is not dir"; \
 		return 255; \
 	fi; \
 	if [ -z "$$tag" ]; then \
@@ -161,7 +177,7 @@ function __consume_docker_file() { \
 		docker_file="$$default_docker_file"; \
 	fi; \
 	echo -n "$$docker_file"; \
-	return 0;
+	return 0; \
 }; \
 function __consume_docker_context() { \
 	local docker_context="$${1:-}"; \
@@ -172,7 +188,7 @@ function __consume_docker_context() { \
 		docker_context="."; \
 	fi; \
 	echo -n "$$docker_context"; \
-	return 0;
+	return 0; \
 }; \
 function __consume_docker_tag() { \
 	local should_func="$$1"; \
@@ -180,7 +196,7 @@ function __consume_docker_tag() { \
 	local tag_consume_func="$${3:-}"; \
 	local tag=""; \
 	if [[ "$$should_func" == "true" ]]; then \
-		if [ -n "$${DOCKER_IMAGE_BUILD_TAG_FUNC:-}" ]; \
+		if [ -n "$${DOCKER_IMAGE_BUILD_TAG_FUNC:-}" ]; then \
 			tag_consume_func="$${DOCKER_IMAGE_BUILD_TAG_FUNC:-}"; \
 		fi; \
 		if [ -z "$$tag_consume_func" ]; then \
@@ -191,7 +207,7 @@ function __consume_docker_tag() { \
 			echo_error "tag consume function '$$tag_consume_func' is not declared"; \
 			return 255; \
 		fi; \
-		if ! tag="$$("$$tag_consume_func" "$docker_file")"; then \
+		if ! tag="$$("$$tag_consume_func" "$$docker_file")"; then \
 			echo_error "tag consume function '$$tag_consume_func' returns error"; \
 			return 255; \
 		fi; \
@@ -209,7 +225,7 @@ function __consume_docker_tag() { \
 		fi; \
 		tag="$$tag_consume_func"; \
 	fi; \
-	if [ -z "$$tag" ]; \
+	if [ -z "$$tag" ]; then \
 		echo_error "cannot resolve tag from args"; \
 		return 255; \
 	fi; \
@@ -233,7 +249,7 @@ function docker_build() { \
 	local build_args_dict_name="$${2:-}"; \
 	local docker_file="$$(__consume_docker_file "$${3:-}")"; \
 	local docker_context="$$(__consume_docker_context "$${4:-}")"; \
-	if ! tag="$$(__consume_docker_tag "false" "$docker_file" "$$tag")"; then \
+	if ! tag="$$(__consume_docker_tag "false" "$$docker_file" "$$tag")"; then \
 		return 255; \
 	fi; \
 	__docker_build "$$docker_file" "$$docker_context" "$$tag" "$$build_args_dict_name"; \
@@ -247,7 +263,7 @@ function docker_build_and_push() { \
 	fi; \
 	shift; \
 	DOCKER_IMAGE_BUILD_AND_PUSH="true" "$$build_func" "$$@"; \
-	return $$?
+	return $$?; \
 }; \
 function get_containers_with_labels_obj() { \
 	local jq_bin="$(JQ_BIN_FULL)"; \
@@ -326,6 +342,7 @@ endef
 #   @${INCLUDE_DOCKER_COMPOSE_UTILS} \ - slash is required!
 # Can be included multiple times because sh redeclare function without error
 define INCLUDE_DOCKER_COMPOSE_UTILS
+${INCLUDE_DOCKER_UTILS} \
 function get_compose_file() { \
 	local compose_file="$${COMPOSE_FILE:-}"; \
 	if [ -z "$$compose_file" ]; then \
