@@ -672,9 +672,9 @@ _test/docker:
 		echo_info "Passed docker file: '$$1'"; \
 		echo -n "nmit212/makefile-common:consume-1"; \
 	}; \
-	id=""; \
-	if ! id="$$(docker_build_tag_consume "tag_c")"; then \
+	id_dest=""; \
+	if ! RES_TAG_DEST_VAR="id_dest" docker_build_tag_consume "tag_c" "my_dict"; then \
 		exit_with_err "Build failed"; \
 	fi; \
-	echo_info "Result id: '$$id'"
+	echo_info "Result id: '$$id_dest'"
  
