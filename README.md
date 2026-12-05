@@ -70,7 +70,7 @@ Checkout to target version:
 ```bash
 pushd .
 cd makefile-common
-git fetch -a && git checkout v0.25.0
+git fetch -a && git checkout v0.26.0
 popd
 ```
 
@@ -97,7 +97,7 @@ include $(CURDIR)/makefile-common/include.mk.inc
 ## Update as submodule
 
 ```bash
-make common/git/submodule/upgrade SUBMODULE_DIR="makefile-common" CHECKOUT_TO="v0.25.0"
+make common/git/submodule/upgrade SUBMODULE_DIR="makefile-common" CHECKOUT_TO="v0.26.0"
 ```
 
 or to latest tag:
@@ -111,7 +111,7 @@ or manually:
 ```bash
 pushd .
 cd makefile-common
-git fetch -a && git checkout v0.25.0
+git fetch -a && git checkout v0.26.0
 popd
 ```
 
@@ -1140,6 +1140,80 @@ Next definitions can be included multiple times because sh redeclare function wi
   	fi; \
   	echo_info "Result id: '$$id_dest'"
   ```
+
+- `INCLUDE_YAML_UTILS` - add next sh functions:
+  - `yaml_check_valid` - validate yaml string content.
+
+    Function returns `0` if yaml is valid, `1` otherwise.
+
+    Arguments:
+    - `$1` - yaml content string.
+
+      Required.
+    - `$2` - yaml description/name for error logging.
+
+      Optional.
+
+  - `yaml_check_valid_file` - validate yaml file.
+
+    Function returns `0` if file exists and contains valid yaml, `1` otherwise.
+
+    Arguments:
+    - `$1` - path to yaml file.
+
+      Required.
+    - `$2` - allow empty file flag (`true` to allow empty file).
+
+      Optional. By default empty file treated as invalid.
+
+  - `yaml_extract_key_val` - extract top-level key-value pairs from yaml string into bash associative array.
+
+    **WARNING!** Do not call inside sub-shell like `$(yaml_extract_key_val ...)` because destination dict is passed by name (`nameref`) and will not be modified in parent shell!
+
+    Function returns `0` on success, `1` on invalid yaml or extraction/transform error.
+
+    Arguments:
+    - `$1` - yaml content string.
+
+      Required.
+    - `$2` - destination associative array (`declare -A`) variable name.
+
+      Required.
+    - `$3` - value transform function name.
+
+      Called for each extracted pair as:
+      ```bash
+      <func> "<value>" "<key>"
+      ```
+      Should output transformed value to stdout and return `0`.
+
+      Optional. By default value is used as-is.
+
+  - `yaml_extract_key_val_from_file` - extract top-level key-value pairs from yaml file into bash associative array.
+
+    **WARNING!** Do not call inside sub-shell like `$(yaml_extract_key_val_from_file ...)` because destination dict is passed by name (`nameref`) and will not be modified in parent shell!
+
+    Function returns `0` on success, `1` on invalid/missing file or extraction/transform error.
+
+    Arguments:
+    - `$1` - path to yaml file.
+
+      Required.
+    - `$2` - destination associative array (`declare -A`) variable name.
+
+      Required.
+    - `$3` - value transform function name.
+
+      Called for each extracted pair as:
+      ```bash
+      <func> "<value>" "<key>"
+      ```
+      Should output transformed value to stdout and return `0`.
+
+      Optional. By default value is used as-is.
+
+    Also, can be passed next envs:
+    - `CAN_EMPTY_YAML_FILE=true` - allow empty yaml file without error (dest dict remains untouched)
 
 ## Targets
 
