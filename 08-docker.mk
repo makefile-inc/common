@@ -10,7 +10,17 @@ __DEFAULT_DOCKER_FILE = $(CURDIR)/Dockerfile
 #   docker_slugify_tag - prepare string for using as docker tag  
 #     Arguments:
 #       $1 - string for slugify
-#   docker_build - build docker image with tag 
+#   docker_build - build docker image with tag
+#     Function output to stdout result tag of build with image sha in format
+#       repo/image@sha256:...
+#     All docker output will send to stderr.
+#     Warning! If DOCKER_IMAGE_BUILD_AND_PUSH not set, function output local digest.
+#     This digest can be different with pushed image in repo.
+#     If you need to save tag to file, please use output 
+#     that got with DOCKER_IMAGE_BUILD_AND_PUSH set!
+#     Also, every push can modify digest and you will get different digest on each push!
+#     Function returns 255 code with invalid params or internal errors. 
+#     Otherwise returns exit code from last docker operation.
 #     Arguments:
 #       $1 - tag
 #            Can be passed via env DOCKER_IMAGE_BUILD_TAG
@@ -22,9 +32,22 @@ __DEFAULT_DOCKER_FILE = $(CURDIR)/Dockerfile
 #       $4 - docker context
 #            Can be passed via env DOCKER_IMAGE_BUILD_CONTEXT
 #            Optional. By default '.'
-#       Also, can be passed env DOCKER_IMAGE_BUILD_AND_PUSH=true
-#       for push after build
-#   docker_build_tag_consume - build docker image with tag consume function  
+#       Also, can be passed next envs: 
+#         DOCKER_IMAGE_BUILD_AND_PUSH=true - for push after build
+#         DOCKER_IMAGE_BUILD_PLAIN_OUT=true - for enable plain output for build
+#         DOCKER_IMAGE_BUILD_PLAIN_OUT=true - for enable plain output for build
+#         DOCKER_IMAGE_BUILD_CACHE_SOURCE="cache_source" - add cache source
+#   docker_build_tag_consume - build docker image with tag consume function
+#     Function output to stdout result tag of build with image sha in format
+#       repo/image@sha256:...
+#     All docker output will send to stderr.
+#     Warning! If DOCKER_IMAGE_BUILD_AND_PUSH not set, function output local digest.
+#     This digest can be different with pushed image in repo.
+#     If you need to save tag to file, please use output 
+#     that got with DOCKER_IMAGE_BUILD_AND_PUSH set!
+#     Also, every push can modify digest and you will get different digest on each push!
+#     Function returns 255 code with invalid params or internal errors. 
+#     Otherwise returns exit code from last docker operation.
 #     Arguments:
 #       $1 - tag consume function name. docker file pass to function as first arg
 #            Can be passed via env DOCKER_IMAGE_BUILD_TAG_FUNC
@@ -36,9 +59,22 @@ __DEFAULT_DOCKER_FILE = $(CURDIR)/Dockerfile
 #       $4 - docker context
 #            Can be passed via env DOCKER_IMAGE_BUILD_CONTEXT
 #            Optional. By default '.'
-#       Also, can be passed env DOCKER_IMAGE_BUILD_AND_PUSH=true
-#       for push after build
-#   docker_build_and_push - build and push docker image 
+#       Also, can be passed next envs: 
+#         DOCKER_IMAGE_BUILD_AND_PUSH=true - for push after build
+#         DOCKER_IMAGE_BUILD_PLAIN_OUT=true - for enable plain output for build
+#         DOCKER_IMAGE_BUILD_PLAIN_OUT=true - for enable plain output for build
+#         DOCKER_IMAGE_BUILD_CACHE_SOURCE="cache_source" - add cache source
+#   docker_build_and_push - build and push docker image
+#     Function output to stdout result tag of build with image sha in format
+#       repo/image@sha256:...
+#     All docker output will send to stderr.
+#     Warning! If DOCKER_IMAGE_BUILD_AND_PUSH not set, function output local digest.
+#     This digest can be different with pushed image in repo.
+#     If you need to save tag to file, please use output 
+#     that got with DOCKER_IMAGE_BUILD_AND_PUSH set!
+#     Also, every push can modify digest and you will get different digest on each push!
+#     Function returns 255 code with invalid params or internal errors. 
+#     Otherwise returns exit code from last docker operation.
 #     Arguments:
 #       $1  - docker build function
 #             Should be docker_build_tag_consume or docker_build
@@ -71,6 +107,7 @@ __DEFAULT_DOCKER_FILE = $(CURDIR)/Dockerfile
 # Can be included multiple times because sh redeclare function without error
 define INCLUDE_DOCKER_UTILS
 ${INCLUDE_BASH} \
+${INCLUDE_SPLIT} \
 function docker_slugify_tag() { \
 	local input="$$1"; \
 	local slug="$${input,,}"; \
@@ -84,24 +121,108 @@ function docker_slugify_tag() { \
 	slug="$${slug%-}"; \
 	echo -n "$${slug:0:128}"; \
 }; \
+function __strip_tag_from_image() { \
+	local tag="$$1"; \
+	local image_name="$$tag"; \
+	local last_part="$${tag##*/}"; \
+	if [[ "$$last_part" == *":"* ]]; then \
+		image_name="$${tag%:*}"; \
+	fi; \
+	echo -n "$$image_name"; \
+	return 0; \
+}; \
+function __out_full_id_tag() { \
+	local id="$$(trim_spaces "$$1")"; \
+	local tag="$$2"; \
+	if [ -z "$$id" ]; then \
+		echo -n ""; \
+		return 0; \
+	fi; \
+	local image_name="$$(__strip_tag_from_image "$$tag")"; \
+	if [[ "$$id" != "sha256:"* ]]; then \
+		id="sha256:$${id}"; \
+	fi; \
+	echo -n "$${image_name}@$${id}"; \
+	return 0; \
+}; \
+function __remove_id_file() { \
+	local id_file="$$1"; \
+	if [ -n "$$id_file" ] && [ -f "$$id_file" ]; then \
+		rm -f "$$id_file" >&2 || true; \
+	fi; \
+}; \
+function __get_id_and_remove_id_file() { \
+	local id_file="$$1"; \
+	local tag="$$2"; \
+	if [ -z "$$id_file" ]; then \
+		echo -n ""; \
+		return 0; \
+	fi; \
+	local id=""; \
+	if ! id="$$(cat "$$id_file")"; then \
+		echo_error "cannot read docker image id file '$$id_file'"; \
+		id=""; \
+	fi; \
+	__remove_id_file "$$id_file"; \
+	echo -n "$$(__out_full_id_tag "$$id" "$$tag")"; \
+	return 0; \
+}; \
+function __get_repo_digest_for_tag() { \
+	local tag="$$1"; \
+	local image_repo="$$(__strip_tag_from_image "$$tag")"; \
+	image_repo="$${image_repo#docker.io/}"; \
+	image_repo="$${image_repo#index.docker.io/}"; \
+	image_repo="$${image_repo#library/}"; \
+	local all_digests=""; \
+	if ! all_digests="$$(docker image inspect --format='{{range .RepoDigests}}{{println .}}{{end}}' "$$tag" 2>/dev/null)"; then \
+		echo -n ""; \
+		return 1; \
+	fi; \
+	local line=""; \
+	while IFS= read -r line; do \
+		line="$$(trim_spaces "$$line")"; \
+		if [[ "$$line" == "$${image_repo}@"* ]]; then \
+			echo -n "$$line"; \
+			return 0; \
+		fi; \
+	done <<< "$$all_digests"; \
+	echo -n ""; \
+	return 1; \
+}; \
 function __docker_push() { \
 	local tag="$$1"; \
+	local id_file="$$2"; \
 	local ret_code="0"; \
-	if docker image push "$$tag"; then \
+	if docker image push "$$tag" >&2; then \
+		echo "" >&2; \
+		local repo_digest=""; \
+		repo_digest="$$(__get_repo_digest_for_tag "$$tag" || true)"; \
+		if [ -n "$$repo_digest" ]; then \
+			__remove_id_file "$$id_file"; \
+			echo -n "$$repo_digest"; \
+			return 0; \
+		fi; \
+		echo_warn "cannot extract RepoDigest after push for '$$tag'. Fallback to local image id"; \
+		__get_id_and_remove_id_file "$$id_file" "$$tag"; \
 		return 0; \
 	else \
 		ret_code="$$?"; \
 	fi; \
+	__remove_id_file "$$id_file"; \
+	echo "" >&2; \
 	echo_error "cannot push image '$$tag'"; \
 	return "$$ret_code"; \
 }; \
 function __docker_push_if_set_env() { \
 	local tag="$$1"; \
+	local id_file="$$2"; \
 	if [ -z "$${DOCKER_IMAGE_BUILD_AND_PUSH:-}" ]; then \
-		return 0; \
+		echo_warn "DOCKER_IMAGE_BUILD_AND_PUSH is not set. Output local image id (cannot be used for remote pull)"; \
+		__get_id_and_remove_id_file "$$id_file" "$$tag"; \
+		return $$?; \
 	fi; \
 	echo_info "DOCKER_IMAGE_BUILD_AND_PUSH set. Push image '$$tag'"; \
-	__docker_push "$$tag"; \
+	__docker_push "$$tag" "$$id_file"; \
 	return $$?; \
 }; \
 function __docker_build() { \
@@ -139,6 +260,13 @@ function __docker_build() { \
 		"--tag" \
 		"$${tag}" \
 	); \
+	if [ -n "$${DOCKER_IMAGE_BUILD_PLAIN_OUT:-}" ]; then \
+		docker_args+=("--progress=plain"); \
+	fi; \
+	if [ -n "$${DOCKER_IMAGE_BUILD_CACHE_SOURCE:-}" ]; then \
+		docker_args+=("--cache-from"); \
+		docker_args+=("$$DOCKER_IMAGE_BUILD_CACHE_SOURCE"); \
+	fi; \
 	if [ -n "$$build_args_dict" ]; then \
 		if ! is_dict_var "$$build_args_dict"; then \
 			echo_error "build args dict name '$$build_args_dict' passed but not dict"; \
@@ -155,14 +283,30 @@ function __docker_build() { \
 			docker_args+=("$${_name}=$${_val}"); \
 		done; \
 	fi; \
+	local id_file=""; \
+	if ! id_file="$$(mktemp -t docker-image-id.XXXXXXXXXX)"; then \
+		echo_warn "cannot create temp file for output image id. skip output image id"; \
+		id_file=""; \
+	fi; \
+	if [ -n "$$id_file" ]; then \
+		docker_args+=("--iidfile"); \
+		docker_args+=("$$id_file"); \
+	fi; \
 	docker_args+=("$$docker_context"); \
 	local docker_ret="0"; \
-	if docker build "$${docker_args[@]}"; then \
-		__docker_push_if_set_env "$$tag"; \
-		return $$?; \
+	if docker build "$${docker_args[@]}" >&2; then \
+		local out_image=""; \
+		out_image="$$(__docker_push_if_set_env "$$tag" "$$id_file")"; \
+		docker_ret="$$?"; \
+		if [ "$$docker_ret" == "0" ]; then \
+			echo -n "$$out_image"; \
+			echo "" >&2; \
+		fi; \
+		return "$$docker_ret"; \
 	else \
 		docker_ret="$$?"; \
 	fi; \
+	__remove_id_file "$$id_file"; \
 	echo_error "docker build '$$docker_file' failed with exit code $$docker_ret"; \
 	return "$$docker_ret"; \
 }; \
