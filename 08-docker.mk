@@ -35,7 +35,6 @@ __DEFAULT_DOCKER_FILE = $(CURDIR)/Dockerfile
 #       Also, can be passed next envs: 
 #         DOCKER_IMAGE_BUILD_AND_PUSH=true - for push after build
 #         DOCKER_IMAGE_BUILD_PLAIN_OUT=true - for enable plain output for build
-#         DOCKER_IMAGE_BUILD_PLAIN_OUT=true - for enable plain output for build
 #         DOCKER_IMAGE_BUILD_CACHE_SOURCE="cache_source" - add cache source
 #   docker_build_tag_consume - build docker image with tag consume function
 #     Function output to stdout result tag of build with image sha in format
@@ -61,7 +60,6 @@ __DEFAULT_DOCKER_FILE = $(CURDIR)/Dockerfile
 #            Optional. By default '.'
 #       Also, can be passed next envs: 
 #         DOCKER_IMAGE_BUILD_AND_PUSH=true - for push after build
-#         DOCKER_IMAGE_BUILD_PLAIN_OUT=true - for enable plain output for build
 #         DOCKER_IMAGE_BUILD_PLAIN_OUT=true - for enable plain output for build
 #         DOCKER_IMAGE_BUILD_CACHE_SOURCE="cache_source" - add cache source
 #   docker_build_and_push - build and push docker image
