@@ -11,7 +11,7 @@ __DEFAULT_DOCKER_FILE = $(CURDIR)/Dockerfile
 #     Arguments:
 #       $1 - string for slugify
 #   docker_build - build docker image with tag
-#     Function output to stdout result tag of build with image sha in format
+#     Function output to stdout (or to variable passed via env RES_TAG_DEST_VAR) result tag of build with image sha in format
 #       repo/image@sha256:...
 #     All docker output will send to stderr.
 #     Warning! If DOCKER_IMAGE_BUILD_AND_PUSH not set, function output local digest.
@@ -34,10 +34,11 @@ __DEFAULT_DOCKER_FILE = $(CURDIR)/Dockerfile
 #            Optional. By default '.'
 #       Also, can be passed next envs: 
 #         DOCKER_IMAGE_BUILD_AND_PUSH=true - for push after build
+#         RES_TAG_DEST_VAR=var_name - set result tag to variable instead of print to stdout
 #         DOCKER_IMAGE_BUILD_PLAIN_OUT=true - for enable plain output for build
 #         DOCKER_IMAGE_BUILD_CACHE_SOURCE="cache_source" - add cache source
 #   docker_build_tag_consume - build docker image with tag consume function
-#     Function output to stdout result tag of build with image sha in format
+#     Function output to stdout (or to variable passed via env RES_TAG_DEST_VAR) result tag of build with image sha in format
 #       repo/image@sha256:...
 #     All docker output will send to stderr.
 #     Warning! If DOCKER_IMAGE_BUILD_AND_PUSH not set, function output local digest.
@@ -60,10 +61,11 @@ __DEFAULT_DOCKER_FILE = $(CURDIR)/Dockerfile
 #            Optional. By default '.'
 #       Also, can be passed next envs: 
 #         DOCKER_IMAGE_BUILD_AND_PUSH=true - for push after build
+#         RES_TAG_DEST_VAR=var_name - set result tag to variable instead of print to stdout
 #         DOCKER_IMAGE_BUILD_PLAIN_OUT=true - for enable plain output for build
 #         DOCKER_IMAGE_BUILD_CACHE_SOURCE="cache_source" - add cache source
 #   docker_build_and_push - build and push docker image
-#     Function output to stdout result tag of build with image sha in format
+#     Function output to stdout (or to variable passed via env RES_TAG_DEST_VAR) result tag of build with image sha in format
 #       repo/image@sha256:...
 #     All docker output will send to stderr.
 #     Warning! If DOCKER_IMAGE_BUILD_AND_PUSH not set, function output local digest.
@@ -97,9 +99,11 @@ __DEFAULT_DOCKER_FILE = $(CURDIR)/Dockerfile
 # 		echo_info "Passed docker file: '$$1'"; \
 # 		echo -n "nmit212/makefile-common:consume-1"; \
 # 	}; \
-# 	if ! docker_build_and_push docker_build_tag_consume "tag_c"; then \
+# 	id_dest=""; \
+# 	if ! RES_TAG_DEST_VAR="id_dest" docker_build_tag_consume "tag_c" "my_dict" > /dev/null; then \
 # 		exit_with_err "Build failed"; \
-# 	fi
+# 	fi; \
+# 	echo_info "Result id: '$$id_dest'"
 # Example include:
 #   @${INCLUDE_DOCKER_UTILS} \ - slash is required!
 # Can be included multiple times because sh redeclare function without error
@@ -297,7 +301,12 @@ function __docker_build() { \
 		out_image="$$(__docker_push_if_set_env "$$tag" "$$id_file")"; \
 		docker_ret="$$?"; \
 		if [ "$$docker_ret" == "0" ]; then \
-			echo -n "$$out_image"; \
+			if [ -n "$${RES_TAG_DEST_VAR:-}" ]; then \
+				local -n __docker_id_dest="$$RES_TAG_DEST_VAR"; \
+				__docker_id_dest="$$out_image"; \
+			else \
+				echo -n "$$out_image"; \
+			fi; \
 			echo "" >&2; \
 		fi; \
 		return "$$docker_ret"; \

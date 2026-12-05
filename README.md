@@ -70,7 +70,7 @@ Checkout to target version:
 ```bash
 pushd .
 cd makefile-common
-git fetch -a && git checkout v0.24.0
+git fetch -a && git checkout v0.25.0
 popd
 ```
 
@@ -97,7 +97,7 @@ include $(CURDIR)/makefile-common/include.mk.inc
 ## Update as submodule
 
 ```bash
-make common/git/submodule/upgrade SUBMODULE_DIR="makefile-common" CHECKOUT_TO="v0.24.0"
+make common/git/submodule/upgrade SUBMODULE_DIR="makefile-common" CHECKOUT_TO="v0.25.0"
 ```
 
 or to latest tag:
@@ -111,7 +111,7 @@ or manually:
 ```bash
 pushd .
 cd makefile-common
-git fetch -a && git checkout v0.24.0
+git fetch -a && git checkout v0.25.0
 popd
 ```
 
@@ -952,7 +952,7 @@ Next definitions can be included multiple times because sh redeclare function wi
 
   - `docker_build` - build docker image with tag.
 
-    Function output to stdout result tag of build with image sha in format:
+    Function output to stdout (or to variable passed via env `RES_TAG_DEST_VAR`) result tag of build with image sha in format:
     ```
     repo/image@sha256:...
     ```
@@ -991,11 +991,12 @@ Next definitions can be included multiple times because sh redeclare function wi
 
     Also, can be passed next envs: 
     - `DOCKER_IMAGE_BUILD_AND_PUSH=true` - for push after build
+    - `RES_TAG_DEST_VAR=var_name` - set result tag to variable instead of print to stdout
     - `DOCKER_IMAGE_BUILD_PLAIN_OUT=true` - for enable plain output for build
     - `DOCKER_IMAGE_BUILD_CACHE_SOURCE="cache_source"` - add cache source
   - `docker_build_tag_consume` - build docker image with tag consume function.  
 
-    Function output to stdout result tag of build with image sha in format:
+    Function output to stdout (or to variable passed via env `RES_TAG_DEST_VAR`) result tag of build with image sha in format:
     ```
     repo/image@sha256:...
     ```
@@ -1032,10 +1033,14 @@ Next definitions can be included multiple times because sh redeclare function wi
       
       Optional. By default `.`
     
-    Also, can be passed env `DOCKER_IMAGE_BUILD_AND_PUSH=true` for push after build
+    Also, can be passed next envs: 
+    - `DOCKER_IMAGE_BUILD_AND_PUSH=true` - for push after build
+    - `RES_TAG_DEST_VAR=var_name` - set result tag to variable instead of print to stdout
+    - `DOCKER_IMAGE_BUILD_PLAIN_OUT=true` - for enable plain output for build
+    - `DOCKER_IMAGE_BUILD_CACHE_SOURCE="cache_source"` - add cache source
   - `docker_build_and_push` - build and push docker image.
 
-    Function output to stdout result tag of build with image sha in format:
+    Function output to stdout (or to variable passed via env `RES_TAG_DEST_VAR`) result tag of build with image sha in format:
     ```
     repo/image@sha256:...
     ```
@@ -1062,6 +1067,7 @@ Next definitions can be included multiple times because sh redeclare function wi
       Required
     - `$...` - another args passed to docker build function
 
+    Also, you can pass needed envs for passed function.
   - `get_containers_with_labels_obj` - returns json array with docker containers but Labels is object
     
     Arguments: do not take any arguments
@@ -1114,9 +1120,11 @@ Next definitions can be included multiple times because sh redeclare function wi
 			echo_info "Passed docker file: '$$1'"; \
 			echo -n "nmit212/makefile-common:consume-1"; \
 		}; \
-		if ! docker_build_and_push docker_build_tag_consume "tag_c"; then \
-			exit_with_err "Build failed"; \
-		fi
+		id_dest=""; \
+  	if ! RES_TAG_DEST_VAR="id_dest" docker_build_tag_consume "tag_c" "my_dict" > /dev/null; then \
+  		exit_with_err "Build failed"; \
+  	fi; \
+  	echo_info "Result id: '$$id_dest'"
   ```
 
 ## Targets
