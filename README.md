@@ -70,7 +70,7 @@ Checkout to target version:
 ```bash
 pushd .
 cd makefile-common
-git fetch -a && git checkout v0.23.0
+git fetch -a && git checkout v0.24.0
 popd
 ```
 
@@ -97,7 +97,7 @@ include $(CURDIR)/makefile-common/include.mk.inc
 ## Update as submodule
 
 ```bash
-make common/git/submodule/upgrade SUBMODULE_DIR="makefile-common" CHECKOUT_TO="v0.23.0"
+make common/git/submodule/upgrade SUBMODULE_DIR="makefile-common" CHECKOUT_TO="v0.24.0"
 ```
 
 or to latest tag:
@@ -111,7 +111,7 @@ or manually:
 ```bash
 pushd .
 cd makefile-common
-git fetch -a && git checkout v0.23.0
+git fetch -a && git checkout v0.24.0
 popd
 ```
 
@@ -951,6 +951,25 @@ Next definitions can be included multiple times because sh redeclare function wi
     - `$1` - string for slugify
 
   - `docker_build` - build docker image with tag.
+
+    Function output to stdout result tag of build with image sha in format:
+    ```
+    repo/image@sha256:...
+    ```
+
+    All docker output will send to stderr.
+    
+    **WARNING!** If env `DOCKER_IMAGE_BUILD_AND_PUSH` not set, function output local digest.
+    
+    This digest **can be different** with pushed image in repo.
+    
+    If you need to save tag to file, please use output 
+    that got with `DOCKER_IMAGE_BUILD_AND_PUSH` env set!
+
+    **Also**, every push **can modify result digest** and you will get different digest on each push!
+
+    Function returns `255` code with invalid params or internal errors.
+    Otherwise returns exit code from last docker operation.
   
     Arguments:
     - `$1` - tag
@@ -970,9 +989,31 @@ Next definitions can be included multiple times because sh redeclare function wi
       
       Optional. By default `.`
 
-    Also, can be passed env `DOCKER_IMAGE_BUILD_AND_PUSH=true` for push after build
-  - `docker_build_tag_consume` - build docker image with tag consume function  
+    Also, can be passed next envs: 
+    - `DOCKER_IMAGE_BUILD_AND_PUSH=true` - for push after build
+    - `DOCKER_IMAGE_BUILD_PLAIN_OUT=true` - for enable plain output for build
+    - `DOCKER_IMAGE_BUILD_CACHE_SOURCE="cache_source"` - add cache source
+  - `docker_build_tag_consume` - build docker image with tag consume function.  
+
+    Function output to stdout result tag of build with image sha in format:
+    ```
+    repo/image@sha256:...
+    ```
+
+    All docker output will send to stderr.
     
+    **WARNING!** If env `DOCKER_IMAGE_BUILD_AND_PUSH` not set, function output local digest.
+    
+    This digest **can be different** with pushed image in repo.
+    
+    If you need to save tag to file, please use output 
+    that got with `DOCKER_IMAGE_BUILD_AND_PUSH` env set!
+
+    **Also**, every push **can modify result digest** and you will get different digest on each push!
+
+    Function returns `255` code with invalid params or internal errors.
+    Otherwise returns exit code from last docker operation.
+
     Arguments:
     - `$1` - tag consume function name. docker file pass to function as first arg.
       
@@ -992,7 +1033,27 @@ Next definitions can be included multiple times because sh redeclare function wi
       Optional. By default `.`
     
     Also, can be passed env `DOCKER_IMAGE_BUILD_AND_PUSH=true` for push after build
-  - `docker_build_and_push` - build and push docker image
+  - `docker_build_and_push` - build and push docker image.
+
+    Function output to stdout result tag of build with image sha in format:
+    ```
+    repo/image@sha256:...
+    ```
+
+    All docker output will send to stderr.
+    
+    **WARNING!** If env `DOCKER_IMAGE_BUILD_AND_PUSH` not set, function output local digest.
+    
+    This digest **can be different** with pushed image in repo.
+    
+    If you need to save tag to file, please use output 
+    that got with `DOCKER_IMAGE_BUILD_AND_PUSH` env set!
+
+    **Also**, every push **can modify result digest** and you will get different digest on each push!
+
+    Function returns `255` code with invalid params or internal errors.
+    Otherwise returns exit code from last docker operation.
+
     Arguments:
     - `$1`  - docker build function.
 

@@ -659,7 +659,8 @@ _test/clean: clean/common clean/build clean/release _clean/dummy
 
 _test/all: _test/echo _test/install/common _test/common/all _test/build/all _test/common/all/build _test/common/all/fail _test/build/all/fail _test/release _test/executable _test/license _test/str-utils _test/fs-utils _test/git _test/clean
 
-_test/docker: export DOCKER_IMAGE_BUILD_TAG = nmit212/makefile-common:test
+_test/docker: export DOCKER_IMAGE_BUILD_TAG = nmit212/makefile-common:test-v1
+_test/docker: export DOCKER_IMAGE_BUILD_AND_PUSH = yes
 _test/docker: export DOCKER_IMAGE_BUILD_FILE = $(CURDIR)/docker/Dockerfile
 _test/docker: export DOCKER_IMAGE_BUILD_CONTEXT = $(CURDIR)/docker
 _test/docker:
@@ -671,7 +672,9 @@ _test/docker:
 		echo_info "Passed docker file: '$$1'"; \
 		echo -n "nmit212/makefile-common:consume-1"; \
 	}; \
-	if ! docker_build_and_push docker_build_tag_consume "tag_c"; then \
+	id=""; \
+	if ! id="$$(docker_build_tag_consume "tag_c")"; then \
 		exit_with_err "Build failed"; \
-	fi
+	fi; \
+	echo_info "Result id: '$$id'"
  
