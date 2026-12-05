@@ -25,7 +25,11 @@ __DEFAULT_DOCKER_FILE = $(CURDIR)/Dockerfile
 #       $1 - tag
 #            Can be passed via env DOCKER_IMAGE_BUILD_TAG
 #            Required.
-#       $2 - build args dict name. Optional
+#       $2 - build args dict name.
+#            WARNING! If you pass build args dict, pass result tag destination var
+#            via RES_TAG_DEST_VAR env and do not use sub-shell like $()
+#            because dict will not pass to sub-shell!
+#            Optional
 #       $3 - docker file to build
 #            Can be passed via env DOCKER_IMAGE_BUILD_FILE
 #            Optional. By default $(CURDIR)/Dockerfile
@@ -53,6 +57,10 @@ __DEFAULT_DOCKER_FILE = $(CURDIR)/Dockerfile
 #            Can be passed via env DOCKER_IMAGE_BUILD_TAG_FUNC
 #            Required.
 #       $2 - build args dict name. Optional
+#            WARNING! If you pass build args dict, pass result tag destination var
+#            via RES_TAG_DEST_VAR env and do not use sub-shell like $()
+#            because dict will not pass to sub-shell!
+#            Optional
 #       $3 - docker file to build
 #            Can be passed via env DOCKER_IMAGE_BUILD_FILE
 #            Optional. By default $(CURDIR)/Dockerfile
