@@ -653,16 +653,10 @@ _test/license/current/with-main: export ONLY_CHANGED_WITH = main
 _test/license/current/with-main:
 	@$(MAKE) common/license/check || true
 
-_test/license: _test/license/current _test/license/current/full _test/license/current/with-main _test/license/current/no-files
-
-_test/clean: clean/common clean/build clean/release _clean/dummy
-
-_test/all: _test/echo _test/install/common _test/common/all _test/build/all _test/common/all/build _test/common/all/fail _test/build/all/fail _test/release _test/executable _test/license _test/str-utils _test/fs-utils _test/git _test/clean
-
 _test/docker: export DOCKER_IMAGE_BUILD_TAG = nmit212/makefile-common:test-v1
 _test/docker: export DOCKER_IMAGE_BUILD_AND_PUSH = yes
-_test/docker: export DOCKER_IMAGE_BUILD_FILE = $(CURDIR)/docker/Dockerfile
-_test/docker: export DOCKER_IMAGE_BUILD_CONTEXT = $(CURDIR)/docker
+_test/docker: export DOCKER_IMAGE_BUILD_FILE = $(CURDIR)/.tests/docker/Dockerfile
+_test/docker: export DOCKER_IMAGE_BUILD_CONTEXT = $(CURDIR)/.tests/docker
 _test/docker:
 	@${INCLUDE_DOCKER_UTILS} \
 	declare -A my_dict=(); \
@@ -678,3 +672,160 @@ _test/docker:
 	fi; \
 	echo_info "Result id: '$$id_dest'"
  
+ _test/yaml/file: install/yq
+	@${INCLUDE_YAML_UTILS} \
+	function _transform() { \
+		local v="$$1"; \
+		local k="$$2"; \
+		if [[ "$$k" == "a" ]]; then \
+			echo_warn "Skip transform for key"; \
+			echo -n "$$v"; \
+			return 0; \
+		fi; \
+		echo -n "TRANSFORMED-$${v}"; \
+		return 0; \
+	}; \
+	path="$(CURDIR)/.tests/yaml/test.yaml"; \
+	declare -A dest_dir=(); \
+	if ! yaml_extract_key_val_from_file "$$path" "dest_dir"; then \
+		exit_with_err "cannot extract from '$$path'"; \
+	fi; \
+	echo_info "dict for '$$path':"; \
+	for k in "$${!dest_dir[@]}"; do \
+		echo_info "  '$$k' -> '$${dest_dir[$$k]}'"; \
+	done; \
+	a_val=""; \
+	if ! a_val="$$(yaml_extract_val_from_file "$$path" "a")"; then \
+		exit_with_err "cannot extract 'a' key val from '$$path'"; \
+	fi; \
+	echo_info "extracted val for key 'a': '$$a_val'"; \
+	declare -A dest_dir_t=(); \
+	if ! yaml_extract_key_val_from_file "$$path" "dest_dir_t" "_transform"; then \
+		exit_with_err "cannot extract from '$$path' with transform"; \
+	fi; \
+	echo_info "dict for '$$path' with transform:"; \
+	for k in "$${!dest_dir_t[@]}"; do \
+		echo_info "  '$$k' -> '$${dest_dir_t[$$k]}'"; \
+	done; \
+	path="$(CURDIR)/.tests/yaml/empty.yaml"; \
+	declare -A dest_dir_empty_err=(); \
+	if yaml_extract_key_val_from_file "$$path" "dest_dir_empty_err"; then \
+		exit_with_err "extract from empty'"; \
+	fi; \
+	declare -A dest_dir_empty=(); \
+	if ! CAN_EMPTY_YAML_FILE=true yaml_extract_key_val_from_file "$$path" "dest_dir_empty"; then \
+		exit_with_err "extract from empty'"; \
+	fi; \
+	echo_info "dict for '$$path':"; \
+	for k in "$${!dest_dir_empty[@]}"; do \
+		echo_info "  '$$k' -> '$${dest_dir_empty[$$k]}'"; \
+	done; \
+	path="$(CURDIR)/.tests/yaml/invalid.yaml"; \
+	declare -A dest_dir_invalid=(); \
+	if yaml_extract_key_val_from_file "$$path" "dest_dir_invalid"; then \
+		exit_with_err "extracted dict from invalid '$$path'"; \
+	fi
+
+ _test/yaml/content: install/yq
+	@${INCLUDE_YAML_UTILS} \
+	function _transform() { \
+		local v="$$1"; \
+		local k="$$2"; \
+		if [[ "$$k" == "a" ]]; then \
+			echo_warn "Skip transform for key"; \
+			echo -n "$$v"; \
+			return 0; \
+		fi; \
+		echo -n "TRANSFORMED-C-$${v}"; \
+		return 0; \
+	}; \
+	content="$$(cat $(CURDIR)/.tests/yaml/test.yaml)"; \
+	declare -A dest_dir=(); \
+	if ! yaml_extract_key_val "$$content" "dest_dir"; then \
+		exit_with_err "cannot extract from '$$path'"; \
+	fi; \
+	echo_info "dict for content:"; \
+	echo_info "---"; \
+	echo_info "$$content"; \
+	echo ""; \
+	echo_info "---"; \
+	for k in "$${!dest_dir[@]}"; do \
+		echo_info "  '$$k' -> '$${dest_dir[$$k]}'"; \
+	done; \
+	a_val=""; \
+	if ! a_val="$$(yaml_extract_val "$$content" "a")"; then \
+		exit_with_err "cannot extract 'a' key val from content"; \
+	fi; \
+	echo_info "extracted val for key 'a': '$$a_val'"; \
+	declare -A dest_dir_t=(); \
+	if ! yaml_extract_key_val "$$content" "dest_dir_t" "_transform"; then \
+		exit_with_err "cannot extract from content with transform"; \
+	fi; \
+	echo_info "dict for content with transform:"; \
+	echo_info "---"; \
+	echo_info "$$content"; \
+	echo ""; \
+	echo_info "---"; \
+	for k in "$${!dest_dir_t[@]}"; do \
+		echo_info "  '$$k' -> '$${dest_dir_t[$$k]}'"; \
+	done; \
+	content="$$(cat $(CURDIR)/.tests/yaml/empty.yaml)"; \
+	declare -A dest_dir_empty=(); \
+	if ! yaml_extract_key_val "$$content" "dest_dir_empty"; then \
+		exit_with_err "cannot extract from empty'"; \
+	fi; \
+	echo_info "dict for content:"; \
+	echo_info "---"; \
+	echo_info "$$content"; \
+	echo ""; \
+	echo_info "---"; \
+	for k in "$${!dest_dir_empty[@]}"; do \
+		echo_info "  '$$k' -> '$${dest_dir_empty[$$k]}'"; \
+	done; \
+	content="$$(cat $(CURDIR)/.tests/yaml/invalid.yaml)"; \
+	declare -A dest_dir_invalid=(); \
+	echo_info "dict for content:"; \
+	echo_info "---"; \
+	echo_info "$$content"; \
+	echo ""; \
+	echo_info "---"; \
+	if yaml_extract_key_val "$$content" "dest_dir_invalid"; then \
+		exit_with_err "extracted dict from invalid"; \
+	fi
+
+_test/yaml/content/updates: install/yq
+	@${INCLUDE_YAML_UTILS} \
+	${INCLUDE_ECHO} \
+	yaml_str=$$'version: "1.0.0"\nservices:\n  api:\n    replicas: 2\n    tags:\n      - latest\n      - stable'; \
+	if ! yaml_check_valid "$$yaml_str" "inline config"; then \
+		exit_with_err "Invalid yaml"; \
+	fi; \
+	replicas="$$(yaml_extract_val "$$yaml_str" "services.api.replicas")"; \
+	echo_info "Replicas: $$replicas"; \
+	declare -a tags=(); \
+	yaml_extract_array "$$yaml_str" "services.api.tags" "tags"; \
+	echo_info "Tags: $${tags[*]}"; \
+	updated_yaml="$$(yaml_set_key "$$yaml_str" "services.api.replicas" "5" "num")"; \
+	updated_yaml="$$(yaml_set_key "$$updated_yaml" "services.api.enabled" "true" "bool")"; \
+	updated_yaml="$$(yaml_delete_key "$$updated_yaml" "services.api.tags")"; \
+	echo_info "Updated YAML:"; \
+	echo "$$updated_yaml"; \
+	json_str='{"app": {"name": "demo", "debug": true}}'; \
+	updated_json="$$(AS_JSON=true yaml_set_key "$$json_str" "app.version" "1.2.0")"; \
+	updated_json="$$(AS_JSON=true yaml_delete_key "$$updated_json" "app.debug")"; \
+	echo_info "Updated JSON: $$updated_json"
+
+_test/yaml:  _test/yaml/file _test/yaml/content _test/yaml/content/updates
+
+_test/license: _test/license/current _test/license/current/full _test/license/current/with-main _test/license/current/no-files
+
+_test/clean: clean/common clean/build clean/release _clean/dummy
+
+_test/all/run: _test/echo _test/install/common _test/common/all _test/build/all _test/common/all/build _test/common/all/fail _test/build/all/fail _test/release _test/executable _test/license _test/str-utils _test/fs-utils _test/git _test/yaml _test/clean
+
+_test/all:
+	@${INCLUDE_ECHO} \
+	if ! $(MAKE) _test/all/run; then \
+		exit_with_err "!!! TESTS FAILED !!!"; \
+	fi; \
+	echo_info "Tests passed!"
