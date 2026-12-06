@@ -1,27 +1,27 @@
 # Copyright 2026
 # license that can be found in the LICENSE file.
 
-# INCLUDE_YAML_UTILS - add next sh functions:
-#   yaml_check_valid - validate yaml string content
-#     Function returns 0 if yaml is valid, 1 otherwise.
+# INCLUDE_YAML_UTILS - add next sh functions (also works with JSON content/files because YAML is backward-compatible with JSON):
+#   yaml_check_valid - validate yaml or json string content
+#     Function returns 0 if content is valid, 1 otherwise.
 #     Arguments:
-#       $1 - yaml content string
+#       $1 - yaml or json content string
 #            Required.
-#       $2 - yaml description/name for error logging
+#       $2 - description/name for error logging
 #            Optional.
-#   yaml_check_valid_file - validate yaml file
-#     Function returns 0 if file exists and contains valid yaml, 1 otherwise.
+#   yaml_check_valid_file - validate yaml or json file
+#     Function returns 0 if file exists and contains valid yaml/json, 1 otherwise.
 #     Arguments:
-#       $1 - path to yaml file
+#       $1 - path to yaml or json file
 #            Required.
 #       $2 - allow empty file flag ("true" to allow empty file)
 #            Optional. By default empty file treated as invalid.
-#   yaml_extract_key_val - extract top-level key-value pairs from yaml string into bash associative array
+#   yaml_extract_key_val - extract top-level key-value pairs from yaml/json string into bash associative array
 #     WARNING! Do not call inside sub-shell like $() because destination dict
 #     is passed by name (nameref) and will not be modified in parent shell!
-#     Function returns 0 on success, 1 on invalid yaml or extraction/transform error.
+#     Function returns 0 on success, 1 on invalid content or extraction/transform error.
 #     Arguments:
-#       $1 - yaml content string
+#       $1 - yaml or json content string
 #            Required.
 #       $2 - destination associative array (declare -A) variable name
 #            Required.
@@ -29,12 +29,12 @@
 #            Called for each extracted pair as: <func> "<value>" "<key>"
 #            Should output transformed value to stdout and return 0.
 #            Optional. By default value is used as-is.
-#   yaml_extract_key_val_from_file - extract top-level key-value pairs from yaml file into bash associative array
+#   yaml_extract_key_val_from_file - extract top-level key-value pairs from yaml/json file into bash associative array
 #     WARNING! Do not call inside sub-shell like $() because destination dict
 #     is passed by name (nameref) and will not be modified in parent shell!
 #     Function returns 0 on success, 1 on invalid/missing file or extraction/transform error.
 #     Arguments:
-#       $1 - path to yaml file
+#       $1 - path to yaml or json file
 #            Required.
 #       $2 - destination associative array (declare -A) variable name
 #            Required.
@@ -43,39 +43,106 @@
 #            Should output transformed value to stdout and return 0.
 #            Optional. By default value is used as-is.
 #     Also, can be passed next envs:
-#       CAN_EMPTY_YAML_FILE=true - allow empty yaml file without error (dest dict remains untouched)
+#       CAN_EMPTY_YAML_FILE=true - allow empty yaml/json file without error (dest dict remains untouched)
+#   yaml_extract_val - extract scalar value by key path from yaml/json string
+#     Function outputs extracted value to stdout.
+#     Returns 0 on success, 1 on invalid content or extraction error.
+#     Arguments:
+#       $1 - yaml or json content string
+#            Required.
+#       $2 - key name or nested path without leading dot '.' (e.g. "version", "services.api.image", "items[0].name")
+#            Required.
+#   yaml_extract_val_from_file - extract scalar value by key path from yaml/json file
+#     Function outputs extracted value to stdout.
+#     Returns 0 on success, 1 on invalid/missing file or extraction error.
+#     Arguments:
+#       $1 - path to yaml or json file
+#            Required.
+#       $2 - key name or nested path without leading dot '.' (e.g. "version", "services.api.image", "items[0].name")
+#            Required.
+#   yaml_extract_array - extract array elements by key path from yaml/json string into bash indexed array
+#     WARNING! Do not call inside sub-shell like $() because destination array
+#     is passed by name (nameref) and will not be modified in parent shell!
+#     Function returns 0 on success, 1 on invalid content or extraction/transform error.
+#     Arguments:
+#       $1 - yaml or json content string
+#            Required.
+#       $2 - key name or nested path without leading dot '.' (e.g. "tags", "services.web.ports")
+#            Required.
+#       $3 - destination indexed array (declare -a) variable name
+#            Required.
+#       $4 - value transform function name
+#            Called for each element as: <func> "<value>"
+#            Should output transformed value to stdout and return 0.
+#            Optional. By default value is used as-is.
+#   yaml_extract_array_from_file - extract array elements by key path from yaml/json file into bash indexed array
+#     WARNING! Do not call inside sub-shell like $() because destination array
+#     is passed by name (nameref) and will not be modified in parent shell!
+#     Function returns 0 on success, 1 on invalid/missing file or extraction/transform error.
+#     Arguments:
+#       $1 - path to yaml or json file
+#            Required.
+#       $2 - key name or nested path without leading dot '.' (e.g. "tags", "services.web.ports")
+#            Required.
+#       $3 - destination indexed array (declare -a) variable name
+#            Required.
+#       $4 - value transform function name
+#            Called for each element as: <func> "<value>"
+#            Should output transformed value to stdout and return 0.
+#            Optional. By default value is used as-is.
+#   yaml_set_key - set value by key path in yaml/json string
+#     Function outputs updated yaml (or json if AS_JSON is set) to stdout.
+#     Returns 0 on success, otherwise non-zero exit code.
+#     Arguments:
+#       $1 - yaml or json content string
+#            Required.
+#       $2 - key name or nested path without leading dot '.' (e.g. "version", "services.api.replicas")
+#            Required.
+#       $3 - value to set (ignored if type is "null")
+#            Required.
+#       $4 - value type: "str", "num", "bool", "null", or "raw" (yq expression)
+#            Can be passed via env YAML_SET_TYPE
+#            Optional. By default "str"
+#     Also, can be passed next envs:
+#       AS_JSON=true - output result in JSON format instead of YAML (required when working with JSON)
+#       YAML_SET_TYPE=type - value type ("str", "num", "bool", "null", "raw")
+#   yaml_set_key_in_file - set value by key path in yaml/json file in-place
+#     Function modifies file in-place and returns 0 on success, otherwise non-zero exit code.
+#     Arguments:
+#       $1 - path to yaml or json file
+#            Required.
+#       $2 - key name or nested path without leading dot '.' (e.g. "version", "services.api.replicas")
+#            Required.
+#       $3 - value to set (ignored if type is "null")
+#            Required.
+#       $4 - value type: "str", "num", "bool", "null", or "raw" (yq expression)
+#            Can be passed via env YAML_SET_TYPE
+#            Optional. By default "str"
+#     Also, can be passed next envs:
+#       AS_JSON=true - keep file in JSON format instead of YAML (required when working with JSON files)
+#       YAML_SET_TYPE=type - value type ("str", "num", "bool", "null", "raw")
+#   yaml_delete_key - delete key by key path from yaml/json string
+#     Function outputs updated yaml (or json if AS_JSON is set) to stdout.
+#     Returns 0 on success, otherwise non-zero exit code.
+#     Arguments:
+#       $1 - yaml or json content string
+#            Required.
+#       $2 - key name or nested path without leading dot '.' (e.g. "debug", "services.api.env")
+#            Required.
+#     Also, can be passed next envs:
+#       AS_JSON=true - output result in JSON format instead of YAML (required when working with JSON)
+#   yaml_delete_key_in_file - delete key by key path from yaml/json file in-place
+#     Function modifies file in-place and returns 0 on success, otherwise non-zero exit code.
+#     Arguments:
+#       $1 - path to yaml or json file
+#            Required.
+#       $2 - key name or nested path without leading dot '.' (e.g. "debug", "services.api.env")
+#            Required.
+#     Also, can be passed next envs:
+#       AS_JSON=true - keep file in JSON format instead of YAML (required when working with JSON files)
 # Example include:
 #   @${INCLUDE_YAML_UTILS} \ - slash is required!
 # Can be included multiple times because sh redeclare function without error
-define INCLUDE_YAML_UTILS
-# ==============================================================================
-# INCLUDE_YAML_UTILS
-# Набор Bash-функций для валидации, чтения и модификации YAML и JSON данных
-# (благодаря обратной совместимости YAML 1.2 с JSON).
-#
-# Зависимости:
-#   - YQ_BIN_FULL: путь к исполняемому файлу yq (mikefarah/yq v4+)
-#   - INCLUDE_BASH (echo_error, is_dict_var, is_array_var, is_function_declared)
-#
-# Переменные окружения (опциональные):
-#   - CAN_EMPTY_YAML_FILE=true : разрешить пустые файлы в yaml_extract_key_val_from_file
-#   - AS_JSON=true             : выводить результат в формате JSON вместо YAML
-#                                в функциях yaml_set_* и yaml_delete_*
-#
-# Публичные функции:
-#   - yaml_check_valid <content> [label]
-#   - yaml_check_valid_file <file_path> [can_empty]
-#   - yaml_extract_key_val <content> <dest_dict_name> [transform_func]
-#   - yaml_extract_key_val_from_file <file_path> <dest_dict_name> [transform_func]
-#   - yaml_extract_val <content> <key_path>
-#   - yaml_extract_val_from_file <file_path> <key_path>
-#   - yaml_extract_array <content> <key_path> <dest_arr_name> [transform_func]
-#   - yaml_extract_array_from_file <file_path> <key_path> <dest_arr_name> [transform_func]
-#   - yaml_set_key <content> <key_path> <val> -> stdout
-#   - yaml_set_key_in_file <file_path> <key_path> <val>
-#   - yaml_delete_key <content> <key_path> -> stdout
-#   - yaml_delete_key_in_file <file_path> <key_path>
-# ==============================================================================
 define INCLUDE_YAML_UTILS
 ${INCLUDE_BASH} \
 ${INCLUDE_SPLIT} \
@@ -201,9 +268,7 @@ function __yaml_build_set_expr() { \
 	local val_type="$${3:-$${YAML_SET_TYPE:-str}}"; \
 	case "$$val_type" in \
 		str) \
-			local escaped_val="$${val//\\/\\\\}"; \
-			escaped_val="$${escaped_val//\"/\\\"}"; \
-			echo -n ".$$key_path = \"$$escaped_val\""; \
+			echo -n ".$$key_path = strenv(__YQ_SET_STR_VAL)"; \
 			return 0; \
 			;; \
 		num) \
@@ -347,10 +412,15 @@ function yaml_set_key_in_file() { \
 	else \
 		yq_args+=("-o=yaml"); \
 	fi; \
+	export __YQ_SET_STR_VAL="$$val"; \
+	local ret_code="0"; \
 	if ! __yq_run_file "$$file_path" "$${yq_args[@]}" "$$expr" > /dev/null; then \
+		ret_code="$$?"; \
+		unset __YQ_SET_STR_VAL; \
 		echo_error "cannot set val for key '$$key_path' in yaml file '$$file_path'"; \
-		return 1; \
+		return "$$ret_code"; \
 	fi; \
+	unset __YQ_SET_STR_VAL; \
 	return 0; \
 }; \
 function yaml_set_key() { \
@@ -372,10 +442,15 @@ function yaml_set_key() { \
 	else \
 		yq_args+=("-o=yaml"); \
 	fi; \
+	export __YQ_SET_STR_VAL="$$val"; \
+	local ret_code="0"; \
 	if ! __yq_run_content "$$content" "$${yq_args[@]}" "$$expr"; then \
+		ret_code="$$?"; \
+		unset __YQ_SET_STR_VAL; \
 		echo_error "cannot set val for key '$$key_path'"; \
-		return 1; \
+		return "$$ret_code"; \
 	fi; \
+	unset __YQ_SET_STR_VAL; \
 	return 0; \
 }; \
 function yaml_delete_key_in_file() { \
