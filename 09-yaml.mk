@@ -195,6 +195,51 @@ function __yaml_extract_array() { \
 	done; \
 	return 0; \
 }; \
+function __yaml_build_set_expr() { \
+	local key_path="$$1"; \
+	local val="$$2"; \
+	local val_type="$${3:-$${YAML_SET_TYPE:-str}}"; \
+	case "$$val_type" in \
+		str) \
+			local escaped_val="$${val//\\/\\\\}"; \
+			escaped_val="$${escaped_val//\"/\\\"}"; \
+			echo -n ".$$key_path = \"$$escaped_val\""; \
+			return 0; \
+			;; \
+		num) \
+			if ! [[ "$$val" =~ ^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$$ ]]; then \
+				echo_error "value '$$val' for key '$$key_path' is not valid number"; \
+				return 1; \
+			fi; \
+			echo -n ".$$key_path = $$val"; \
+			return 0; \
+			;; \
+		bool) \
+			if [[ "$$val" != "true" && "$$val" != "false" ]]; then \
+				echo_error "value '$$val' for key '$$key_path' is not valid bool (expected true or false)"; \
+				return 1; \
+			fi; \
+			echo -n ".$$key_path = $$val"; \
+			return 0; \
+			;; \
+		null) \
+			echo -n ".$$key_path = null"; \
+			return 0; \
+			;; \
+		raw) \
+			if [ -z "$$val" ]; then \
+				echo_error "raw value for key '$$key_path' cannot be empty"; \
+				return 1; \
+			fi; \
+			echo -n ".$$key_path = $$val"; \
+			return 0; \
+			;; \
+		*) \
+			echo_error "unknown val type '$$val_type' for key '$$key_path' (supported: str, num, bool, null, raw)"; \
+			return 1; \
+			;; \
+	esac; \
+}; \
 function yaml_extract_key_val() { \
 	local content="$$1"; \
 	local dest_dict_name="$$2"; \
@@ -287,8 +332,13 @@ function yaml_set_key_in_file() { \
 	local file_path="$$1"; \
 	local key_path="$$2"; \
 	local val="$$3"; \
+	local val_type="$${4:-$${YAML_SET_TYPE:-str}}"; \
 	if ! yaml_check_valid_file "$$file_path"; then \
 		echo_error "cannot set val for key '$$key_path' in yaml file '$$file_path'"; \
+		return 1; \
+	fi; \
+	local expr=""; \
+	if ! expr="$$(__yaml_build_set_expr "$$key_path" "$$val" "$$val_type")"; then \
 		return 1; \
 	fi; \
 	local -a yq_args=("-i"); \
@@ -297,7 +347,7 @@ function yaml_set_key_in_file() { \
 	else \
 		yq_args+=("-o=yaml"); \
 	fi; \
-	if ! __yq_run_file "$$file_path" "$${yq_args[@]}" ".$$key_path = \"$$val\"" > /dev/null; then \
+	if ! __yq_run_file "$$file_path" "$${yq_args[@]}" "$$expr" > /dev/null; then \
 		echo_error "cannot set val for key '$$key_path' in yaml file '$$file_path'"; \
 		return 1; \
 	fi; \
@@ -307,8 +357,13 @@ function yaml_set_key() { \
 	local content="$$1"; \
 	local key_path="$$2"; \
 	local val="$$3"; \
+	local val_type="$${4:-$${YAML_SET_TYPE:-str}}"; \
 	if ! yaml_check_valid "$$content"; then \
 		echo_error "cannot set val for key '$$key_path'"; \
+		return 1; \
+	fi; \
+	local expr=""; \
+	if ! expr="$$(__yaml_build_set_expr "$$key_path" "$$val" "$$val_type")"; then \
 		return 1; \
 	fi; \
 	local -a yq_args=(); \
@@ -317,7 +372,7 @@ function yaml_set_key() { \
 	else \
 		yq_args+=("-o=yaml"); \
 	fi; \
-	if ! __yq_run_content "$$content" "$${yq_args[@]}" ".$$key_path = \"$$val\""; then \
+	if ! __yq_run_content "$$content" "$${yq_args[@]}" "$$expr"; then \
 		echo_error "cannot set val for key '$$key_path'"; \
 		return 1; \
 	fi; \
@@ -336,7 +391,7 @@ function yaml_delete_key_in_file() { \
 	else \
 		yq_args+=("-o=yaml"); \
 	fi; \
-	if ! __yq_run_file "$$file_path" "$${yq_args[@]}" "del(.$$key_path)"; then \
+	if ! __yq_run_file "$$file_path" "$${yq_args[@]}" "del(.$$key_path)" > /dev/null; then \
 		echo_error "cannot delete key '$$key_path' in yaml file '$$file_path'"; \
 		return 1; \
 	fi; \
@@ -356,9 +411,9 @@ function yaml_delete_key() { \
 		yq_args+=("-o=yaml"); \
 	fi; \
 	if ! __yq_run_content "$$content" "$${yq_args[@]}" "del(.$$key_path)"; then \
-		echo_error "cannot delete key '$$key_path'"; 
-		return 1; 
-	fi; \ 
-	return 0; \ 
+		echo_error "cannot delete key '$$key_path'"; \
+		return 1; \
+	fi; \
+	return 0; \
 };
 endef
