@@ -48,6 +48,35 @@
 #   @${INCLUDE_YAML_UTILS} \ - slash is required!
 # Can be included multiple times because sh redeclare function without error
 define INCLUDE_YAML_UTILS
+# ==============================================================================
+# INCLUDE_YAML_UTILS
+# Набор Bash-функций для валидации, чтения и модификации YAML и JSON данных
+# (благодаря обратной совместимости YAML 1.2 с JSON).
+#
+# Зависимости:
+#   - YQ_BIN_FULL: путь к исполняемому файлу yq (mikefarah/yq v4+)
+#   - INCLUDE_BASH (echo_error, is_dict_var, is_array_var, is_function_declared)
+#
+# Переменные окружения (опциональные):
+#   - CAN_EMPTY_YAML_FILE=true : разрешить пустые файлы в yaml_extract_key_val_from_file
+#   - AS_JSON=true             : выводить результат в формате JSON вместо YAML
+#                                в функциях yaml_set_* и yaml_delete_*
+#
+# Публичные функции:
+#   - yaml_check_valid <content> [label]
+#   - yaml_check_valid_file <file_path> [can_empty]
+#   - yaml_extract_key_val <content> <dest_dict_name> [transform_func]
+#   - yaml_extract_key_val_from_file <file_path> <dest_dict_name> [transform_func]
+#   - yaml_extract_val <content> <key_path>
+#   - yaml_extract_val_from_file <file_path> <key_path>
+#   - yaml_extract_array <content> <key_path> <dest_arr_name> [transform_func]
+#   - yaml_extract_array_from_file <file_path> <key_path> <dest_arr_name> [transform_func]
+#   - yaml_set_key <content> <key_path> <val> -> stdout
+#   - yaml_set_key_in_file <file_path> <key_path> <val>
+#   - yaml_delete_key <content> <key_path> -> stdout
+#   - yaml_delete_key_in_file <file_path> <key_path>
+# ==============================================================================
+define INCLUDE_YAML_UTILS
 ${INCLUDE_BASH} \
 ${INCLUDE_SPLIT} \
 function __yaml_no_transform() { \
@@ -59,6 +88,7 @@ function __yq_run_content() { \
 	local yq_b="$(YQ_BIN_FULL)"; \
 	if [ ! -x "$$yq_b" ]; then \
 		echo_error "yq not installed. should add 'install/yq' target"; \
+		return 1; \
 	fi; \
 	printf '%s\n' "$$content" | "$$yq_b" "$$@"; \
 	return $$?; \
@@ -69,6 +99,7 @@ function __yq_run_file() { \
 	local yq_b="$(YQ_BIN_FULL)"; \
 	if [ ! -x "$$yq_b" ]; then \
 		echo_error "yq not installed. should add 'install/yq' target"; \
+		return 1; \
 	fi; \
 	"$$yq_b" "$$@" "$$yaml_file"; \
 	return $$?; \
@@ -135,6 +166,35 @@ function __yaml_extract_key_val() { \
 	done; \
 	return 0; \
 }; \
+function __yaml_extract_array() { \
+	local run_fun="$$1"; \
+	local yaml_str_or_file="$$2"; \
+	local key_path="$$3"; \
+	local dest_arr_name="$$4"; \
+	local transform_vals_fun="$${5:-}"; \
+	if ! is_array_var "$$dest_arr_name"; then \
+		echo_error "yaml array dest name '$$dest_arr_name' not array"; \
+		return 1; \
+	fi; \
+	if [ -z "$$transform_vals_fun" ]; then \
+		transform_vals_fun="__yaml_no_transform"; \
+	fi; \
+	if ! is_function_declared "$$transform_vals_fun"; then \
+		echo_error "yaml kv transform vals func '$$transform_vals_fun' not declared"; \
+		return 1; \
+	fi; \
+	local -n __dest_yaml_arr="$$dest_arr_name"; \
+	local indx="-1"; \
+	for v in $$("$$run_fun" "$$yaml_str_or_file" -r ".$$key_path[]"); do \
+		((indx++)) || true; \
+		if ! v="$$("$$transform_vals_fun" "$$v")"; then \
+			echo_error "cannot transform value for index $$indx"; \
+			return 1; \
+		fi; \
+		__dest_yaml_arr["$$indx"]="$$v"; \
+	done; \
+	return 0; \
+}; \
 function yaml_extract_key_val() { \
 	local content="$$1"; \
 	local dest_dict_name="$$2"; \
@@ -162,5 +222,143 @@ function yaml_extract_key_val_from_file() { \
 		return 1; \
 	fi; \
 	return 0; \
+}; \
+function yaml_extract_val_from_file() { \
+	local file_path="$$1"; \
+	local key_path="$$2"; \
+	if ! yaml_check_valid_file "$$file_path"; then \
+		echo_error "cannot extract val for key '$$key_path' from yaml file '$$file_path'"; \
+		return 1; \
+	fi; \
+	local v=""; \
+	if ! v="$$(__yq_run_file "$$file_path" -r ".$$key_path")"; then \
+		echo_error "cannot extract val for key '$$key_path' from yaml file '$$file_path'"; \
+		return 1; \
+	fi; \
+	echo -n "$$v"; \
+	return 0; \
+}; \
+function yaml_extract_val() { \
+	local content="$$1"; \
+	local key_path="$$2"; \
+	if ! yaml_check_valid "$$content"; then \
+		echo_error "cannot extract val for key '$$key_path'"; \
+		return 1; \
+	fi; \
+	local v=""; \
+	if ! v="$$(__yq_run_content "$$content" -r ".$$key_path")"; then \
+		echo_error "cannot extract val for key '$$key_path'"; \
+		return 1; \
+	fi; \
+	echo -n "$$v"; \
+	return 0; \
+}; \
+function yaml_extract_array_from_file() { \
+	local file_path="$$1"; \
+	local key_path="$$2"; \
+	local dest_arr_name="$$3"; \
+	local transform_vals_fun="$${4:-}"; \
+	if ! yaml_check_valid_file "$$file_path"; then \
+		echo_error "cannot extract array val for key '$$key_path' from yaml file '$$file_path'"; \
+		return 1; \
+	fi; \
+	if ! __yaml_extract_array "__yq_run_file" "$$file_path" "$$key_path" "$$dest_arr_name" "$$transform_vals_fun"; then \
+		echo_error "cannot extract array for key '$$key_path' from yaml file '$$file_path'"; \
+		return 1; \
+	fi; \
+	return 0; \
+}; \
+function yaml_extract_array() { \
+	local content="$$1"; \
+	local key_path="$$2"; \
+	local dest_arr_name="$$3"; \
+	local transform_vals_fun="$${4:-}"; \
+	if ! yaml_check_valid "$$content"; then \
+		echo_error "cannot extract array val for key '$$key_path'"; \
+		return 1; \
+	fi; \
+	if ! __yaml_extract_array "__yq_run_content" "$$content" "$$key_path" "$$dest_arr_name" "$$transform_vals_fun"; then \
+		echo_error "cannot extract array for key '$$key_path'"; \
+		return 1; \
+	fi; \
+	return 0; \
+}; \
+function yaml_set_key_in_file() { \
+	local file_path="$$1"; \
+	local key_path="$$2"; \
+	local val="$$3"; \
+	if ! yaml_check_valid_file "$$file_path"; then \
+		echo_error "cannot set val for key '$$key_path' in yaml file '$$file_path'"; \
+		return 1; \
+	fi; \
+	local -a yq_args=("-i"); \
+	if [ -n "$${AS_JSON:-}" ]; then \
+		yq_args+=("-o=json"); \
+	else \
+		yq_args+=("-o=yaml"); \
+	fi; \
+	if ! __yq_run_file "$$file_path" "$${yq_args[@]}" ".$$key_path = \"$$val\"" > /dev/null; then \
+		echo_error "cannot set val for key '$$key_path' in yaml file '$$file_path'"; \
+		return 1; \
+	fi; \
+	return 0; \
+}; \
+function yaml_set_key() { \
+	local content="$$1"; \
+	local key_path="$$2"; \
+	local val="$$3"; \
+	if ! yaml_check_valid "$$content"; then \
+		echo_error "cannot set val for key '$$key_path'"; \
+		return 1; \
+	fi; \
+	local -a yq_args=(); \
+	if [ -n "$${AS_JSON:-}" ]; then \
+		yq_args+=("-o=json"); \
+	else \
+		yq_args+=("-o=yaml"); \
+	fi; \
+	if ! __yq_run_content "$$content" "$${yq_args[@]}" ".$$key_path = \"$$val\""; then \
+		echo_error "cannot set val for key '$$key_path'"; \
+		return 1; \
+	fi; \
+	return 0; \
+}; \
+function yaml_delete_key_in_file() { \
+	local file_path="$$1"; \
+	local key_path="$$2"; \
+	if ! yaml_check_valid_file "$$file_path"; then \
+		echo_error "cannot delete key '$$key_path' in yaml file '$$file_path'"; \
+		return 1; \
+	fi; \
+	local -a yq_args=("-i"); \
+	if [ -n "$${AS_JSON:-}" ]; then \
+		yq_args+=("-o=json"); \
+	else \
+		yq_args+=("-o=yaml"); \
+	fi; \
+	if ! __yq_run_file "$$file_path" "$${yq_args[@]}" "del(.$$key_path)"; then \
+		echo_error "cannot delete key '$$key_path' in yaml file '$$file_path'"; \
+		return 1; \
+	fi; \
+	return 0; \
+}; \
+function yaml_delete_key() { \
+	local content="$$1"; \
+	local key_path="$$2"; \
+	if ! yaml_check_valid "$$content"; then \
+		echo_error "cannot delete key '$$key_path'"; \
+		return 1; \
+	fi; \
+	local -a yq_args=(); \
+	if [ -n "$${AS_JSON:-}" ]; then \
+		yq_args+=("-o=json"); \
+	else \
+		yq_args+=("-o=yaml"); \
+	fi; \
+	if ! __yq_run_content "$$content" "$${yq_args[@]}" "del(.$$key_path)"; then \
+		echo_error "cannot delete key '$$key_path'"; 
+		return 1; 
+	fi; \ 
+	return 0; \ 
 };
 endef
