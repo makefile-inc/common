@@ -1404,10 +1404,12 @@ Next definitions can be included multiple times because sh redeclare function wi
   See instruction for add help and examples [below](#add-targets-to-help-output).
 
   Params:
+  - `t`=*target/name* - if passed output help for passed target `target/name` only
   - `HELP_DISABLE_LIBRARIES`=*true* - if passed output target only from running Makefile.
     If passed ignore another options.
   - `HELP_LIBRARIES_FIRST`=*true* - if passed output targets from running Makefile last, libraries first.
   - `HELP_LIBRARIES_OUT`=*PATHS..* - comma separated full paths libraries for output
+
     Optional. Can be set with `HELP_LIBRARIES_FIRST`.
 
 ### Third-party binaries
@@ -1968,6 +1970,7 @@ Usage: make <target> OPTION=<value>
 
 Common. Makefile help
   help                                        Show this message
+                                                t=target/name               - if passed output help for passed target only
                                                 HELP_DISABLE_LIBRARIES=true - if passed output target only from running Makefile
                                                                             - If passed ignore another options.
                                                 HELP_LIBRARIES_FIRST=true   - if passed output targets from running Makefile last,
@@ -2015,6 +2018,7 @@ Usage: make <target> OPTION=<value>
 
 Common. Makefile help
   help                                        Show this message
+                                                t=target/name               - if passed output help for passed target only
                                                 HELP_DISABLE_LIBRARIES=true - if passed output target only from running Makefile
                                                                             - If passed ignore another options.
                                                 HELP_LIBRARIES_FIRST=true   - if passed output targets from running Makefile last,

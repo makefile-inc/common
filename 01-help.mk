@@ -25,6 +25,72 @@ CURRENT_MAKEFILE_PATH_FULL="$$CURRENT_MAKEFILE_PATH_FULL"; \
 if ! CURRENT_MAKEFILE_PATH_FULL="$$(realpath "$$CURRENT_MAKEFILE_PATH")"; then \
 	CURRENT_MAKEFILE_PATH_FULL="$$CURRENT_MAKEFILE_PATH"; \
 fi; \
+function __awk_render_help() { \
+	$(AWK_BIN) 'BEGIN { \
+			FS = ":.*##"; \
+		} \
+		/^[a-zA-Z0-9_-/]+:.*?##/ { printf "  ${YELLOW_COLOR}%-42s${NO_COLOR} %s\n", $$1, $$2 } \
+		/^.?.?##~/               { printf "     %-42s${CYAN_COLOR}%-42s${NO_COLOR}\n", "", substr($$1, 6) } \
+		/^##@/                   { printf "\n${BOLD_COLOR}%s${NO_COLOR}\n", substr($$0, 5) } '; \
+}; \
+function find_makefile_for_target() { \
+	local target_name="$${1:-}"; \
+	if [ -z "$$target_name" ]; then \
+		return 1; \
+	fi; \
+	for inc in $(MAKEFILE_LIST); do \
+		local inc_real=""; \
+		if ! inc_real="$$(realpath "$$inc" 2>/dev/null)"; then \
+			continue; \
+		fi; \
+		if [ ! -f "$$inc_real" ]; then \
+			continue; \
+		fi; \
+		if $(AWK_BIN) -v target="$$target_name" ' \
+			/^[a-zA-Z0-9_-/]+:.*?##/ { \
+				split($$0, parts, ":"); \
+				if (parts[1] == target) { found = 1; exit 0; } \
+			} \
+			END { if (!found) exit 1; } \
+		' "$$inc_real"; then \
+			echo -n "$$inc_real"; \
+			return 0; \
+		fi; \
+	done; \
+	return 1; \
+}; \
+function out_help_for_target_in_file() { \
+	local ff="$${1:-}"; \
+	local target_name="$${2:-}"; \
+	if [ -z "$$ff" ] || [ ! -f "$$ff" ] || [ -z "$$target_name" ]; then \
+		return 1; \
+	fi; \
+	local extracted=""; \
+	extracted="$$($(AWK_BIN) -v target="$$target_name" ' \
+		BEGIN { in_target = 0; } \
+		/^[a-zA-Z0-9_-/]+:.*?##/ { \
+			split($$0, parts, ":"); \
+			if (parts[1] == target) { \
+				in_target = 1; \
+				print $$0; \
+				next; \
+			} else if (in_target) { \
+				exit 0; \
+			} \
+		} \
+		/^.?.?##~/ { \
+			if (in_target) { print $$0; next; } \
+		} \
+		{ \
+			if (in_target) { exit 0; } \
+		} \
+	' "$$ff")"; \
+	if [ -z "$$extracted" ]; then \
+		return 1; \
+	fi; \
+	printf '%s\n' "$$extracted" | __awk_render_help; \
+	return 0; \
+}; \
 function out_help_for_file() { \
 	local ff="$${1:-}"; \
 	if [ -z "$$ff" ]; then \
@@ -33,13 +99,7 @@ function out_help_for_file() { \
 	if [ ! -f "$$ff" ]; then \
 		return 0; \
 	fi; \
-	$(AWK_BIN) 'BEGIN { \
-			FS = ":.*##"; \
-		} \
-		/^[a-zA-Z0-9_-/]+:.*?##/ { printf "  ${YELLOW_COLOR}%-42s${NO_COLOR} %s\n", $$1, $$2 } \
-		/^.?.?##~/               { printf "     %-42s${CYAN_COLOR}%-42s${NO_COLOR}\n", "", substr($$1, 6) } \
-		/^##@/                   { printf "\n${BOLD_COLOR}%s${NO_COLOR}\n", substr($$0, 5) } ' \
-	"$$ff"; \
+	__awk_render_help < "$$ff"; \
 };
 endef
 
@@ -51,14 +111,30 @@ help:
 	echo ""; \
 	printf "${BOLD_COLOR}%s${NO_COLOR}\n" "Common. Makefile help"; \
 	printf "  ${YELLOW_COLOR}%-42s${NO_COLOR}  %s\n" "help" "Show this message"; \
+	printf "  %-44s  ${CYAN_COLOR}%-42s${NO_COLOR}\n" "" "t=target/name               - if passed output help for passed target only"; \
 	printf "  %-44s  ${CYAN_COLOR}%-42s${NO_COLOR}\n" "" "HELP_DISABLE_LIBRARIES=true - if passed output target only from running Makefile"; \
 	printf "  %-44s  ${CYAN_COLOR}%-42s${NO_COLOR}\n" "" "                            - If passed ignore another options."; \
 	printf "  %-44s  ${CYAN_COLOR}%-42s${NO_COLOR}\n" "" "HELP_LIBRARIES_FIRST=true   - if passed output targets from running Makefile last,"; \
 	printf "  %-44s  ${CYAN_COLOR}%-42s${NO_COLOR}\n" "" "                            - libraries first"; \
 	printf "  %-44s  ${CYAN_COLOR}%-42s${NO_COLOR}\n" "" "HELP_LIBRARIES_OUT=PATHS..  - Comma separated full paths libraries for output"; \
 	printf "  %-44s  ${CYAN_COLOR}%-42s${NO_COLOR}\n" "" "                            - Optional. Can be set with HELP_LIBRARIES_FIRST"; \
+	not_found_target=""; \
+	if [ -n "$${t:-}" ]; then \
+		if [[ "$$t" == "help" ]]; then \
+			exit 0; \
+		fi; \
+		target_mk_file=""; \
+		if target_mk_file="$$(find_makefile_for_target "$$t")" && [ -n "$$target_mk_file" ]; then \
+			out_help_for_target_in_file "$$target_mk_file" "$$t"; \
+			exit 0; \
+		fi; \
+		not_found_target="true"; \
+	fi; \
 	if [ -n "$$HELP_DISABLE_LIBRARIES" ]; then \
 		out_help_for_file "$$CURRENT_MAKEFILE_PATH_FULL"; \
+		if [[ "$$not_found_target" == "true" ]]; then \
+			echo_warn "Target '$$t' not found, output help for all targets"; \
+		fi; \
 		exit 0; \
 	fi; \
 	libs_for_out=();\
@@ -113,6 +189,9 @@ help:
 	done; \
 	for after_inc in "$${out_after[@]}"; do \
 		out_help_for_file "$$after_inc"; \
-	done
+	done; \
+	if [[ "$$not_found_target" == "true" ]]; then \
+		echo_warn "Target '$$t' not found, output help for all targets"; \
+	fi
 
 .PHONY: help
