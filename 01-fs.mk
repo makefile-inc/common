@@ -35,6 +35,7 @@
 #       $2  - glob to find files
 #       $3  - function to call
 #       ... - another arguments will passed to function started from second arg, first argument is file path
+#     Also, you can set NO_WARN=true for suppress warnings
 # 	dir_is_empty - check dir is empty, returns 0 if empty, returns 1 if not.  
 #	  Returns 255 code if has internal error (passed arg is empty or not dir)
 #     Arguments:
@@ -193,8 +194,7 @@ function do_in_dir() { \
 		return 255; \
 	fi; \
 	local ret_code="255"; \
-	local do_out=""; \
-	if do_out="$$("$$to_do_func" "$$dir_to_do" "$$@")"; then \
+	if "$$to_do_func" "$$dir_to_do" "$$@"; then \
 		ret_code="0"; \
 	else \
 		ret_code="$$?"; \
@@ -203,7 +203,6 @@ function do_in_dir() { \
 		echo_err "cannot popd"; \
 		return 255; \
 	fi; \
-	echo -n "$$do_out"; \
 	return "$$ret_code"; \
 }; \
 function foreach_dir_by_glob() { \
@@ -252,22 +251,23 @@ function foreach_dir_by_glob() { \
 	local new_line=$$'\n'; \
 	for fl in $$glob_str; do \
 		local cur_ret_code="255"; \
-		local cur_out=""; \
-		if cur_out="$$("$$to_do_func" "$$fl" "$$@")"; then \
+		if "$$to_do_func" "$$fl" "$$@"; then \
 			if [ -z "$$ret_code" ]; then \
 				ret_code="0"; \
 			fi; \
-			do_out="$$(append_str_with_new_line "$$do_out" "$$cur_out")"; \
 		else \
 			cur_ret_code="$$?"; \
-			do_out="$$(append_str_with_new_line "$$do_out" "$$cur_out")"; \
 			if [[ "$$cur_ret_code" == "254" ]]; then \
 				ret_code="0"; \
-				echo_warn "Command '$$to_do_func' failed with file '$$fl' but continue without fail all"; \
+				if [ -z "$${NO_WARN:-}" ]; then \
+					echo_warn "Command '$$to_do_func' failed with file '$$fl' but continue without fail all"; \
+				fi; \
 				continue; \
 			elif [[ "$$cur_ret_code" == "255" ]]; then \
 				ret_code="1"; \
-				echo_warn "Command '$$to_do_func' failed with file '$$fl' but continue with fail all"; \
+				if [ -z "$${NO_WARN:-}" ]; then \
+					echo_warn "Command '$$to_do_func' failed with file '$$fl' but continue with fail all"; \
+				fi; \
 				continue; \
 			else \
 				ret_code="$$cur_ret_code"; \
