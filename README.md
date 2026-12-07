@@ -70,7 +70,7 @@ Checkout to target version:
 ```bash
 pushd .
 cd makefile-common
-git fetch -a && git checkout v0.26.0
+git fetch -a && git checkout v0.27.0
 popd
 ```
 
@@ -97,7 +97,7 @@ include $(CURDIR)/makefile-common/include.mk.inc
 ## Update as submodule
 
 ```bash
-make common/git/submodule/upgrade SUBMODULE_DIR="makefile-common" CHECKOUT_TO="v0.26.0"
+make common/git/submodule/upgrade SUBMODULE_DIR="makefile-common" CHECKOUT_TO="v0.27.0"
 ```
 
 or to latest tag:
@@ -111,7 +111,7 @@ or manually:
 ```bash
 pushd .
 cd makefile-common
-git fetch -a && git checkout v0.26.0
+git fetch -a && git checkout v0.27.0
 popd
 ```
 
@@ -599,6 +599,8 @@ Next definitions can be included multiple times because sh redeclare function wi
      - `$2`  - glob to find files
      - `$3`  - function to call
      - `...` - another arguments will passed to function started from **second** arg, first argument is file path.
+
+     Also, you can set `NO_WARN=true` for suppress warnings.
   
   - `dir_is_empty` - check dir is empty, returns `0` if empty, returns `1` if not.  
     
