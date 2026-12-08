@@ -27,7 +27,7 @@ common/github/upgrade-with-pr: check/installed/gh ## Run target, commit and push
 	@##~ SKIP_NEW_FILES=true        - passed to common/git/check/has-diff.
 	@##~                              Optional
 	@${INCLUDE_ECHO} \
-	${INCLUDE_SPLIT} \
+	${INCLUDE_STRINGS} \
 	set -Eeuo pipefail; \
 	target_name="$${TARGET_NAME:-}"; \
 	pr_branch="$${PR_BRANCH:-}"; \
@@ -104,16 +104,8 @@ common/github/upgrade-with-pr: check/installed/gh ## Run target, commit and push
 			if [ -z "$$u" ]; then \
 				continue; \
 			fi; \
-			if [ -z "$$assignees_csv" ]; then \
-				assignees_csv="$$u"; \
-			else \
-				assignees_csv="$${assignees_csv},$${u}"; \
-			fi; \
-			if [ -z "$$mentions_str" ]; then \
-				mentions_str="@$${u}"; \
-			else \
-				mentions_str="$${mentions_str} @$${u}"; \
-			fi; \
+			assignees_csv="$$(append_str_with_separator "," "$$assignees_csv" "$$u")"; \
+			mentions_str="$$(append_str_with_separator " " "$$mentions_str" "@$${u}")"; \
 		done; \
 	fi; \
 	existing_pr=""; \
