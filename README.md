@@ -70,7 +70,7 @@ Checkout to target version:
 ```bash
 pushd .
 cd makefile-common
-git fetch -a && git checkout v0.27.0
+git fetch -a && git checkout v0.28.0
 popd
 ```
 
@@ -97,7 +97,7 @@ include $(CURDIR)/makefile-common/include.mk.inc
 ## Update as submodule
 
 ```bash
-make common/git/submodule/upgrade SUBMODULE_DIR="makefile-common" CHECKOUT_TO="v0.27.0"
+make common/git/submodule/upgrade SUBMODULE_DIR="makefile-common" CHECKOUT_TO="v0.28.0"
 ```
 
 or to latest tag:
@@ -111,7 +111,7 @@ or manually:
 ```bash
 pushd .
 cd makefile-common
-git fetch -a && git checkout v0.27.0
+git fetch -a && git checkout v0.28.0
 popd
 ```
 
@@ -1786,6 +1786,112 @@ check-license: check-license/go check-license/bash
 
   Params:
   - `CHECKOUT_TO`=*GIT_REF_OR_TAG* - if passed checkout to passed ref, otherwise to latest tag. Optional.
+
+### Github
+
+- `check/installed/gh` - check that GitHub CLI (`gh`) is installed.
+
+- `common/github/upgrade-with-pr` - run target, commit and push changes to branch, and open or comment pull request via `gh`.
+
+  Params:
+  - `TARGET_NAME`=*NAME* - make target to run before checking git diff. 
+  
+    Required.
+  - `PR_BRANCH`=*BRANCH* - target git branch name for commit and PR. 
+     
+    Required.
+  - `PR_BASE_BRANCH`=*BRANCH* - base branch to create PR against and merge updates from. 
+     
+     Optional. By default current branch or `main`.
+  - `PR_TITLE`=*TITLE* - pull request title (also used as commit message). 
+  
+    Required.
+  - `PR_BODY`=*BODY* - pull request description body. 
+  
+    Optional.
+  - `PR_ASSIGNEES`=*USERS* - comma-separated GitHub usernames (without `@`) to assign PR and mention in comment. 
+  
+    Optional.
+  - `FILES_TO_CHECK`=*REGEXPS...* - comma-separated paths regexp passed to `common/git/check/has-diff`. 
+  
+    Optional.
+  - `FILES_TO_SKIP`=*REGEXPS...* - comma-separated paths regexp passed to `common/git/check/has-diff`. 
+  
+    Optional.
+  - `SKIP_NEW_FILES`= *true* - passed to `common/git/check/has-diff` to ignore untracked files. 
+    
+    Optional.
+
+  Example:
+  ```Makefile
+  upgrade/with-pr: export TARGET_NAME = upgrade/deps
+  upgrade/with-pr: export PR_BRANCH = upgrade-deps
+  upgrade/with-pr: export PR_TITLE = upgrade dependencies
+  upgrade/with-pr: export PR_BODY = Changes:\n- upgrade dependencies
+  upgrade/with-pr: export PR_ASSIGNEES = octocat
+  upgrade/with-pr: ## Run upgrade target and create/update PR
+    @$(MAKE) common/github/upgrade-with-pr
+  ```
+
+  Github actions workflow example.
+
+  GitHub Actions setup requirements:
+  - **Workflow permissions (`permissions:` block in workflow YAML):**
+    - `contents: write` — required to push commits to `PR_BRANCH`.
+    - `pull-requests: write` — required to create a new pull request or post a comment via `gh`.
+  - **Repository settings in GitHub UI:**
+    - Go to **Settings → Actions → General → Workflow permissions**.
+    - Select **Read and write permissions** (or keep granular permissions in workflow) 
+    
+      and enable **Allow GitHub Actions to create and approve pull requests**. 
+      
+      Without this checkbox, `gh pr create` fails with `403 Forbidden`.
+  - **Checkout step requirements:**
+    - Set `fetch-depth: 0` so remote branches (`PR_BASE_BRANCH` and `PR_BRANCH`) are available locally.
+    - Set `submodules: "recursive"` so `makefile-common` (and any nested submodules) are checked out properly.
+
+  GitHub Actions workflow example (`.github/workflows/upgrade-deps.yaml`):
+  ```yaml
+  name: Scheduled upgrade
+
+  on:
+    schedule:
+      - cron: '34 1 * * *'
+    workflow_dispatch:
+
+  permissions:
+    contents: write
+    pull-requests: write
+
+  jobs:
+    upgrade:
+      runs-on: ubuntu-latest
+      steps:
+        - name: Checkout repository
+          uses: actions/checkout@v7.0.1
+          with:
+            fetch-depth: 0
+            submodules: "recursive"
+
+        - name: Configure git user
+          run: |
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@https://github.com"
+
+        - name: Run upgrade and create/update PR
+          env:
+            GH_TOKEN: ${{ github.token }}
+            TARGET_NAME: upgrade/deps
+            PR_BRANCH: upgrade-deps
+            PR_BASE_BRANCH: ${{ github.ref_name }}
+            PR_TITLE: upgrade dependencies
+            PR_BODY: |
+              Changes:
+              - upgrade dependencies
+            PR_ASSIGNEES: octocat
+            FILES_TO_CHECK: .*\.lock
+          run: make common/github/upgrade-with-pr
+  ```
 
 ### Docker and docker compose
 
