@@ -30,10 +30,15 @@ __DEFAULT_DOCKER_FILE = $(CURDIR)/Dockerfile
 #            via RES_TAG_DEST_VAR env and do not use sub-shell like $()
 #            because dict will not pass to sub-shell!
 #            Optional
-#       $3 - docker file to build
+#       $3 - labels dict name.
+#            WARNING! If you pass build args dict, pass result tag destination var
+#            via RES_TAG_DEST_VAR env and do not use sub-shell like $()
+#            because dict will not pass to sub-shell!
+#            Optional
+#       $4 - docker file to build
 #            Can be passed via env DOCKER_IMAGE_BUILD_FILE
 #            Optional. By default $(CURDIR)/Dockerfile
-#       $4 - docker context
+#       $5 - docker context
 #            Can be passed via env DOCKER_IMAGE_BUILD_CONTEXT
 #            Optional. By default '.'
 #       Also, can be passed next envs: 
@@ -56,15 +61,20 @@ __DEFAULT_DOCKER_FILE = $(CURDIR)/Dockerfile
 #       $1 - tag consume function name. docker file pass to function as first arg
 #            Can be passed via env DOCKER_IMAGE_BUILD_TAG_FUNC
 #            Required.
-#       $2 - build args dict name. Optional
+#       $2 - build args dict name.
 #            WARNING! If you pass build args dict, pass result tag destination var
 #            via RES_TAG_DEST_VAR env and do not use sub-shell like $()
 #            because dict will not pass to sub-shell!
 #            Optional
-#       $3 - docker file to build
+#       $3 - labels dict name.
+#            WARNING! If you pass build args dict, pass result tag destination var
+#            via RES_TAG_DEST_VAR env and do not use sub-shell like $()
+#            because dict will not pass to sub-shell!
+#            Optional
+#       $4 - docker file to build
 #            Can be passed via env DOCKER_IMAGE_BUILD_FILE
 #            Optional. By default $(CURDIR)/Dockerfile
-#       $4 - docker context
+#       $5 - docker context
 #            Can be passed via env DOCKER_IMAGE_BUILD_CONTEXT
 #            Optional. By default '.'
 #       Also, can be passed next envs: 
@@ -88,6 +98,10 @@ __DEFAULT_DOCKER_FILE = $(CURDIR)/Dockerfile
 #             Should be docker_build_tag_consume or docker_build
 #             Required
 #       $... - another args passed to docker build function
+#   get_image_labels - consume docker image labels to dict
+#     Arguments:
+#       $1 - docker image name. Required
+#       $2 - dest dict variable name. Required
 #   get_containers_with_labels_obj - returns json array with docker containers but Labels is object
 #	  Arguments: do not take any arguments
 #   get_containers_by_label - returns json array (returned from get_containers_with_labels_obj) with docker containers filtered by label
@@ -117,7 +131,7 @@ __DEFAULT_DOCKER_FILE = $(CURDIR)/Dockerfile
 # Can be included multiple times because sh redeclare function without error
 define INCLUDE_DOCKER_UTILS
 ${INCLUDE_BASH} \
-${INCLUDE_SPLIT} \
+${INCLUDE_STRINGS} \
 function docker_slugify_tag() { \
 	local input="$$1"; \
 	local slug="$${input,,}"; \
@@ -240,6 +254,7 @@ function __docker_build() { \
 	local docker_context="$$2"; \
 	local tag="$$3"; \
 	local build_args_dict="$$4"; \
+	local labels_dict="$$5"; \
 	if [ ! -f "$$docker_file" ]; then \
 		echo_error "first arg docker file '$$docker_file' is not file or not found"; \
 		return 255; \
@@ -290,6 +305,22 @@ function __docker_build() { \
 			fi; \
 			local _val="$${__build_args_dict[$$_name]}"; \
 			docker_args+=("--build-arg"); \
+			docker_args+=("$${_name}=$${_val}"); \
+		done; \
+	fi; \
+	if [ -n "$$labels_dict" ]; then \
+		if ! is_dict_var "$$labels_dict"; then \
+			echo_error "labels dict name '$$labels_dict' passed but not dict"; \
+			return 255; \
+		fi; \
+		local -n __labels_dict="$$labels_dict"; \
+		for _name in "$${!__labels_dict[@]}"; do \
+			if [ -z "$$_name" ]; then \
+				echo_error "found empty label name"; \
+				return 255; \
+			fi; \
+			local _val="$${__labels_dict[$$_name]}"; \
+			docker_args+=("--label"); \
 			docker_args+=("$${_name}=$${_val}"); \
 		done; \
 	fi; \
@@ -394,24 +425,26 @@ function __consume_docker_tag() { \
 function docker_build_tag_consume() { \
 	local tag_consume_func="$${1:-}"; \
 	local build_args_dict_name="$${2:-}"; \
-	local docker_file="$$(__consume_docker_file "$${3:-}")"; \
-	local docker_context="$$(__consume_docker_context "$${4:-}")"; \
+	local labels_dict_name=""$${3:-}"; \
+	local docker_file="$$(__consume_docker_file "$${4:-}")"; \
+	local docker_context="$$(__consume_docker_context "$${5:-}")"; \
 	local tag=""; \
 	if ! tag="$$(__consume_docker_tag "true" "$$docker_file" "$$tag_consume_func")"; then \
 		return 255; \
 	fi; \
-	__docker_build "$$docker_file" "$$docker_context" "$$tag" "$$build_args_dict_name"; \
+	__docker_build "$$docker_file" "$$docker_context" "$$tag" "$$build_args_dict_name" "$$labels_dict_name"; \
 	return $$?; \
 }; \
 function docker_build() { \
 	local tag="$${1:-}"; \
 	local build_args_dict_name="$${2:-}"; \
-	local docker_file="$$(__consume_docker_file "$${3:-}")"; \
-	local docker_context="$$(__consume_docker_context "$${4:-}")"; \
+	local labels_dict_name=""$${3:-}"; \
+	local docker_file="$$(__consume_docker_file "$${4:-}")"; \
+	local docker_context="$$(__consume_docker_context "$${5:-}")"; \
 	if ! tag="$$(__consume_docker_tag "false" "$$docker_file" "$$tag")"; then \
 		return 255; \
 	fi; \
-	__docker_build "$$docker_file" "$$docker_context" "$$tag" "$$build_args_dict_name"; \
+	__docker_build "$$docker_file" "$$docker_context" "$$tag" "$$build_args_dict_name" "$$labels_dict_name"; \
 	return $$?; \
 }; \
 function docker_build_and_push() { \
@@ -423,6 +456,42 @@ function docker_build_and_push() { \
 	shift; \
 	DOCKER_IMAGE_BUILD_AND_PUSH="true" "$$build_func" "$$@"; \
 	return $$?; \
+}; \
+function get_image_labels() { \
+	local image_name="$$1"; \
+	local dest_labels_dict="$$2"; \
+	if [ -z "$$image_name"]; then \
+		echo_error "cannot get image labels: image name is empty"; \
+		return 1; \
+	fi; \
+	if [ -z "$$dest_labels_dict"]; then \
+		echo_error "cannot get image labels: labels dest dict name is empty"; \
+		return 1; \
+	fi; \
+	if ! is_dict_var "$$dest_labels_dict"; then \
+		echo_error "cannot get image labels: labels dest dict "$$dest_labels_dict" is not dict"; \
+		return 1; \
+	fi; \
+	local -n __dest_labels_img="$$dest_labels_dict"; \
+	local format='{{range $$k, $$v := .Config.Labels}}{{$$k}}={{$$v}}{{"\n"}}{{end}}'; \
+	local out=""; \
+	if ! out="$$(docker image inspect --format "$$format" "$$image_name")"; then \
+		echo_error "cannot inspect image '$$image_name'"; \
+		return 1; \
+	fi; \
+	local -a __labels_lines=(); \
+	split_by_new_line "__labels_lines" "out" "trim_spaces"
+	for line in "$${__labels_lines}"; do \
+		if [ -z "$$line" ]; then \
+			continue; \
+		fi; \
+		local -a __label_kv=(); \
+		AS_KV=true split_by_eq "__label_kv" "$$line" "trim_spaces"; \
+		local k="$${__label_kv[0]}"; \
+		local v="$${__label_kv[1]}"; \
+		__dest_labels_img["$$k"]="$$v"; \
+	done; \
+	return 0; \
 }; \
 function get_containers_with_labels_obj() { \
 	local jq_bin="$(JQ_BIN_FULL)"; \
