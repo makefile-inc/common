@@ -73,7 +73,6 @@ GET_GIT_FILES_SEPARATOR = |||
 define INCLUDE_GIT_OPS
 ${INCLUDE_ECHO} \
 ${INCLUDE_STRINGS} \
-${INCLUDE_SPLIT} \
 ${INCLUDE_FS_CONSUME} \
 function is_git_repo_has_not_changes() { \
 	local stt=""; \
@@ -317,8 +316,8 @@ common/git/check/no-changes: ## Check that git repo has not changes across all r
 common/git/check/gitignore: ## Check that gitignore file contains another gitignore files rules.
 	@##~ ROOT_GITIGNORE=PATH - path to gitignore file for check. Default $(CURDIR)/.gitignore
 	@##~ GITIGNORES_WITH_REQUIRED_RULES=PATHS... - comma separated paths to gitignore files that should contains ROOT_GITIGNORE
-	@${INCLUDE_SPLIT} \
-	${INCLUDE_ECHO} \
+	@${INCLUDE_ECHO} \
+	${INCLUDE_STRINGS} \
 	root_gitignore="$$ROOT_GITIGNORE"; \
 	if [ -z "$$root_gitignore" ]; then \
 		root_gitignore="$(CURDIR)/.gitignore"; \
@@ -566,4 +565,71 @@ makefile-common/upgrade/module: ## Upgrade makefile-common submodule in your rep
 	@${INCLUDE_MAKEFILE_GIT_MODULE} \
 	update_submodule_to_latest "$(_INC_MK_COMMON_ROOT_DIR)" "makefile-common" "$${CHECKOUT_TO:-}"
 
-.PHONY: common/git/check/gitignore common/git/check/has-diff common/git/check/no-changes common/git/submodule/upgrade common/git/submodule/remove common/git/submodule/upgrade/latest makefile-common/upgrade/module
+makefile.inc/readme/check/tag-incremented: ## Check that tag incremented in README.md
+	@##~ TAG_COUNT=NUM                      - check numbers tags should present in README.md
+	@##~                                      Optional. By default, 3
+	@##~ ADDITIONAL_README_FILES=path=count - comma separated additional README's
+	@##~                                      every path in format PATH=TAG_COUNT
+	@##~                                      Path should not full.
+	@##~                                      Optional.
+	@${INCLUDE_GIT_OPS} \
+	if [ -z "$${TAG_COUNT:-}" ]; then \
+		TAG_COUNT=3; \
+	fi; \
+	declare -A files_to_check=(); \
+	files_to_check["$(CURDIR)/README.md"]="$$TAG_COUNT"; \
+	if [ -n "$${ADDITIONAL_README_FILES:-}" ]; then \
+		declare -a additional=(); \
+		split_by_comma "additional" "$${ADDITIONAL_README_FILES}" "trim_spaces"; \
+		for f in "$${additional[@]}"; do \
+			declare -a additional_with_count=(); \
+			AS_KV=true split_by_eq "additional_with_count" "$$f" "trim_spaces"; \
+			p="$${additional_with_count[0]}"; \
+			cnt="$${additional_with_count[1]}"; \
+			if [ -z "$$cnt" ]; then \
+				cnt="3"; \
+			fi; \
+			files_to_check["$(CURDIR)/$${p}"]="$$cnt"; \
+		done; \
+	fi; \
+	last_tag=""; \
+	if ! last_tag="$$(repo_get_latest_tag)"; then \
+		exit_with_err "Cannot get latest tag in repo"; \
+	fi; \
+	echo_info "found latest tag '$$last_tag'"; \
+	declare -a tags_parts=(); \
+	split_by '.' "tags_parts" "$$last_tag" "trim_spaces"; \
+	if [[ "$${#tags_parts[@]}" != "3" ]]; then \
+		exit_with_err "latest tag '$$last_tag' should contain 3 parts, but have $${#tags_parts[@]}"; \
+	fi; \
+	minor="$${tags_parts[1]}"; \
+	((minor++)) || true; \
+	tag_for_grep="$${tags_parts[0]}.$${minor}.0"; \
+	echo_info "Tag for grep '$$tag_for_grep'"; \
+	errors=(); \
+	for ff in "$${!files_to_check[@]}"; do \
+		count="$${files_to_check[$$ff]}"; \
+		if [ ! -f "$$ff" ]; then \
+			errors+=("Readme file '$$ff' not found"); \
+		fi; \
+		in_readme=""; \
+		if ! in_readme="$$(grep "$$tag_for_grep" "$$ff" | wc -l)"; then \
+			errors+=("Cannot get count tag '$$tag_for_grep' in file '$$ff'"); \
+		fi; \
+		in_readme="$$(trim_spaces "$$in_readme")"; \
+		if [[ "$$in_readme" != "$$count" ]]; then \
+			errors+=("incorrect tag count in '$$ff' - '$$in_readme'. Should '$$count'"); \
+		else \
+			echo_info "File '$$ff' contains '$$count' tag '$$tag_for_grep'"; \
+		fi; \
+	done; \
+	if [[ "$${#errors[@]}" == "0" ]]; then \
+		exit 0; \
+	fi; \
+	echo_error "Next files has incorrect tag '$$tag_for_grep' count or has check errors:"; \
+	for ee in "$${errors[@]}"; do \
+		echo_error "  $$ee"; \
+	done; \
+	exit 1
+
+.PHONY: common/git/check/gitignore common/git/check/has-diff common/git/check/no-changes common/git/submodule/upgrade common/git/submodule/remove common/git/submodule/upgrade/latest makefile-common/upgrade/module makefile.inc/readme/check/tag-incremented

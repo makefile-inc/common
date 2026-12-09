@@ -7,19 +7,19 @@ __DEFAULT_DOCKER_FILE = $(CURDIR)/Dockerfile
 ##@ Common. Docker and docker compose
 
 # INCLUDE_DOCKER_UTILS - add next sh functions:
-#   docker_slugify_tag - prepare string for using as docker tag  
+#   docker_slugify_tag - prepare string for using as docker tag
 #     Arguments:
 #       $1 - string for slugify
 #   docker_build - build docker image with tag
 #     Function output to stdout (or to variable passed via env RES_TAG_DEST_VAR) result tag of build with image sha in format
 #       repo/image@sha256:...
 #     All docker output will send to stderr.
-#     Warning! If DOCKER_IMAGE_BUILD_AND_PUSH not set, function output local digest.
+#     WARNING! If DOCKER_IMAGE_BUILD_AND_PUSH not set, function output local digest.
 #     This digest can be different with pushed image in repo.
-#     If you need to save tag to file, please use output 
+#     If you need to save tag to file, please use output
 #     that got with DOCKER_IMAGE_BUILD_AND_PUSH set!
 #     Also, every push can modify digest and you will get different digest on each push!
-#     Function returns 255 code with invalid params or internal errors. 
+#     Function returns 255 code with invalid params or internal errors.
 #     Otherwise returns exit code from last docker operation.
 #     Arguments:
 #       $1 - tag
@@ -29,33 +29,33 @@ __DEFAULT_DOCKER_FILE = $(CURDIR)/Dockerfile
 #            WARNING! If you pass build args dict, pass result tag destination var
 #            via RES_TAG_DEST_VAR env and do not use sub-shell like $()
 #            because dict will not pass to sub-shell!
-#            Optional
+#            Optional.
 #       $3 - labels dict name.
-#            WARNING! If you pass build args dict, pass result tag destination var
+#            WARNING! If you pass labels dict, pass result tag destination var
 #            via RES_TAG_DEST_VAR env and do not use sub-shell like $()
 #            because dict will not pass to sub-shell!
-#            Optional
+#            Optional.
 #       $4 - docker file to build
 #            Can be passed via env DOCKER_IMAGE_BUILD_FILE
 #            Optional. By default $(CURDIR)/Dockerfile
 #       $5 - docker context
 #            Can be passed via env DOCKER_IMAGE_BUILD_CONTEXT
 #            Optional. By default '.'
-#       Also, can be passed next envs: 
-#         DOCKER_IMAGE_BUILD_AND_PUSH=true - for push after build
-#         RES_TAG_DEST_VAR=var_name - set result tag to variable instead of print to stdout
-#         DOCKER_IMAGE_BUILD_PLAIN_OUT=true - for enable plain output for build
-#         DOCKER_IMAGE_BUILD_CACHE_SOURCE="cache_source" - add cache source
+#     Also, can be passed next envs:
+#       DOCKER_IMAGE_BUILD_AND_PUSH=true - for push after build
+#       RES_TAG_DEST_VAR=var_name - set result tag to variable instead of print to stdout
+#       DOCKER_IMAGE_BUILD_PLAIN_OUT=true - for enable plain output for build
+#       DOCKER_IMAGE_BUILD_CACHE_SOURCE="cache_source" - add cache source
 #   docker_build_tag_consume - build docker image with tag consume function
 #     Function output to stdout (or to variable passed via env RES_TAG_DEST_VAR) result tag of build with image sha in format
 #       repo/image@sha256:...
 #     All docker output will send to stderr.
-#     Warning! If DOCKER_IMAGE_BUILD_AND_PUSH not set, function output local digest.
+#     WARNING! If DOCKER_IMAGE_BUILD_AND_PUSH not set, function output local digest.
 #     This digest can be different with pushed image in repo.
-#     If you need to save tag to file, please use output 
+#     If you need to save tag to file, please use output
 #     that got with DOCKER_IMAGE_BUILD_AND_PUSH set!
 #     Also, every push can modify digest and you will get different digest on each push!
-#     Function returns 255 code with invalid params or internal errors. 
+#     Function returns 255 code with invalid params or internal errors.
 #     Otherwise returns exit code from last docker operation.
 #     Arguments:
 #       $1 - tag consume function name. docker file pass to function as first arg
@@ -65,45 +65,50 @@ __DEFAULT_DOCKER_FILE = $(CURDIR)/Dockerfile
 #            WARNING! If you pass build args dict, pass result tag destination var
 #            via RES_TAG_DEST_VAR env and do not use sub-shell like $()
 #            because dict will not pass to sub-shell!
-#            Optional
+#            Optional.
 #       $3 - labels dict name.
-#            WARNING! If you pass build args dict, pass result tag destination var
+#            WARNING! If you pass labels dict, pass result tag destination var
 #            via RES_TAG_DEST_VAR env and do not use sub-shell like $()
 #            because dict will not pass to sub-shell!
-#            Optional
+#            Optional.
 #       $4 - docker file to build
 #            Can be passed via env DOCKER_IMAGE_BUILD_FILE
 #            Optional. By default $(CURDIR)/Dockerfile
 #       $5 - docker context
 #            Can be passed via env DOCKER_IMAGE_BUILD_CONTEXT
 #            Optional. By default '.'
-#       Also, can be passed next envs: 
-#         DOCKER_IMAGE_BUILD_AND_PUSH=true - for push after build
-#         RES_TAG_DEST_VAR=var_name - set result tag to variable instead of print to stdout
-#         DOCKER_IMAGE_BUILD_PLAIN_OUT=true - for enable plain output for build
-#         DOCKER_IMAGE_BUILD_CACHE_SOURCE="cache_source" - add cache source
+#     Also, can be passed next envs:
+#       DOCKER_IMAGE_BUILD_AND_PUSH=true - for push after build
+#       RES_TAG_DEST_VAR=var_name - set result tag to variable instead of print to stdout
+#       DOCKER_IMAGE_BUILD_PLAIN_OUT=true - for enable plain output for build
+#       DOCKER_IMAGE_BUILD_CACHE_SOURCE="cache_source" - add cache source
 #   docker_build_and_push - build and push docker image
 #     Function output to stdout (or to variable passed via env RES_TAG_DEST_VAR) result tag of build with image sha in format
 #       repo/image@sha256:...
 #     All docker output will send to stderr.
-#     Warning! If DOCKER_IMAGE_BUILD_AND_PUSH not set, function output local digest.
+#     WARNING! If DOCKER_IMAGE_BUILD_AND_PUSH not set, function output local digest.
 #     This digest can be different with pushed image in repo.
-#     If you need to save tag to file, please use output 
+#     If you need to save tag to file, please use output
 #     that got with DOCKER_IMAGE_BUILD_AND_PUSH set!
 #     Also, every push can modify digest and you will get different digest on each push!
-#     Function returns 255 code with invalid params or internal errors. 
+#     Function returns 255 code with invalid params or internal errors.
 #     Otherwise returns exit code from last docker operation.
 #     Arguments:
 #       $1  - docker build function
 #             Should be docker_build_tag_consume or docker_build
-#             Required
+#             Required.
 #       $... - another args passed to docker build function
 #   get_image_labels - consume docker image labels to dict
+#     WARNING! Do not call inside a subshell $() because changes to the destination
+#     nameref dict will be lost in the parent shell.
+#     Function returns 0 on success, 1 on error.
 #     Arguments:
-#       $1 - docker image name. Required
-#       $2 - dest dict variable name. Required
+#       $1 - docker image name.
+#            Required.
+#       $2 - dest dict variable name.
+#            Required.
 #   get_containers_with_labels_obj - returns json array with docker containers but Labels is object
-#	  Arguments: do not take any arguments
+#     Arguments: do not take any arguments
 #   get_containers_by_label - returns json array (returned from get_containers_with_labels_obj) with docker containers filtered by label
 #     Arguments:
 #       $1 - label key
@@ -425,7 +430,7 @@ function __consume_docker_tag() { \
 function docker_build_tag_consume() { \
 	local tag_consume_func="$${1:-}"; \
 	local build_args_dict_name="$${2:-}"; \
-	local labels_dict_name=""$${3:-}"; \
+	local labels_dict_name="$${3:-}"; \
 	local docker_file="$$(__consume_docker_file "$${4:-}")"; \
 	local docker_context="$$(__consume_docker_context "$${5:-}")"; \
 	local tag=""; \
@@ -438,7 +443,7 @@ function docker_build_tag_consume() { \
 function docker_build() { \
 	local tag="$${1:-}"; \
 	local build_args_dict_name="$${2:-}"; \
-	local labels_dict_name=""$${3:-}"; \
+	local labels_dict_name="$${3:-}"; \
 	local docker_file="$$(__consume_docker_file "$${4:-}")"; \
 	local docker_context="$$(__consume_docker_context "$${5:-}")"; \
 	if ! tag="$$(__consume_docker_tag "false" "$$docker_file" "$$tag")"; then \
@@ -458,18 +463,18 @@ function docker_build_and_push() { \
 	return $$?; \
 }; \
 function get_image_labels() { \
-	local image_name="$$1"; \
-	local dest_labels_dict="$$2"; \
-	if [ -z "$$image_name"]; then \
+	local image_name="$${1:-}"; \
+	local dest_labels_dict="$${2:-}"; \
+	if [ -z "$$image_name" ]; then \
 		echo_error "cannot get image labels: image name is empty"; \
 		return 1; \
 	fi; \
-	if [ -z "$$dest_labels_dict"]; then \
+	if [ -z "$$dest_labels_dict" ]; then \
 		echo_error "cannot get image labels: labels dest dict name is empty"; \
 		return 1; \
 	fi; \
 	if ! is_dict_var "$$dest_labels_dict"; then \
-		echo_error "cannot get image labels: labels dest dict "$$dest_labels_dict" is not dict"; \
+		echo_error "cannot get image labels: labels dest dict '$$dest_labels_dict' is not dict"; \
 		return 1; \
 	fi; \
 	local -n __dest_labels_img="$$dest_labels_dict"; \
@@ -480,8 +485,8 @@ function get_image_labels() { \
 		return 1; \
 	fi; \
 	local -a __labels_lines=(); \
-	split_by_new_line "__labels_lines" "out" "trim_spaces"
-	for line in "$${__labels_lines}"; do \
+	split_by_new_line "__labels_lines" "$$out" "trim_spaces"; \
+	for line in "$${__labels_lines[@]}"; do \
 		if [ -z "$$line" ]; then \
 			continue; \
 		fi; \
@@ -515,11 +520,11 @@ function get_containers_with_labels_obj() { \
 			(.Labels // "") \
 			| split(",") \
 			| map( \
-        		select(. != "") \
-        		| split("=") \
-        		| {(.[0]): (.[1:] | join("="))} \
-      		) \
-    		| add // {} \
+				select(. != "") \
+				| split("=") \
+				| {(.[0]): (.[1:] | join("="))} \
+			) \
+			| add // {} \
 		) \
 	})'; \
 	return $$?; \
@@ -547,16 +552,16 @@ function get_containers_by_label() { \
 endef
 
 # INCLUDE_DOCKER_COMPOSE_UTILS - add next sh functions:
-# 	get_compose_file - get docker compose file from env COMPOSE_FILE or $(CURDIR)/docker-compose.yaml
-#	  Arguments: do not take any arguments
-#	check_compose_params - prepare general args for run docker compose
-# 	    Get docker compose file with get_compose_file and check it exist.
-# 	    If passed COMPOSE_ENV env, check that file is exist and add --env-file arg
-# 	    If COMPOSE_ENV not exists, print that file is not exist and
-# 	    if passed COMPOSE_ENV_EXAMPLE env, print usage this example file for create COMPOSE_ENV file
+#   get_compose_file - get docker compose file from env COMPOSE_FILE or $(CURDIR)/docker-compose.yaml
+#     Arguments: do not take any arguments
+#   check_compose_params - prepare general args for run docker compose
+#     Get docker compose file with get_compose_file and check it exist.
+#     If passed COMPOSE_ENV env, check that file is exist and add --env-file arg
+#     If COMPOSE_ENV not exists, print that file is not exist and
+#     if passed COMPOSE_ENV_EXAMPLE env, print usage this example file for create COMPOSE_ENV file
 #     Arguments:
 #       $1 - array name for set args
-#	run_compose - run docker compose and returns docker compose exit code.
+#   run_compose - run docker compose and returns docker compose exit code.
 #     Arguments:
 #       $1 - array name for set args, which passed to check_compose_params
 #       Another arguments passed to docker compose after general params
@@ -633,7 +638,7 @@ function get_docker_compose_containers() { \
 	local containers_out=""; \
 	if ! containers_out="$$(get_containers_by_label "com.docker.compose.project.config_files" "$$compose_file")"; then \
 		echo_error "cannot extract containers for docker compose '$$compose_file'"; \
-		return 1;\
+		return 1; \
 	fi; \
 	echo "$$containers_out"; \
 	return 0; \
@@ -652,7 +657,7 @@ function has_not_docker_compose_containers() { \
 	local containers_out=""; \
 	if ! containers_out="$$(get_docker_compose_containers "$$compose_file")"; then \
 		echo_error "cannot extract containers for docker compose '$$compose_file'"; \
-		return 1;\
+		return 1; \
 	fi; \
 	local c_len="0"; \
 	if ! c_len="$$(echo "$$containers_out" | "$$jq_bin" 'length')"; then \
@@ -684,14 +689,14 @@ docker/compose/run: check/installed/docker/compose ## down and up docker compose
 	@##~ COMPOSE_FILE=PATH           - docker compose file
 	@##~                               Optional. By default, $(CURDIR)/docker-compose.yaml
 	@##~ COMPOSE_REMOVE_VOLUMES=true - if passed, remove volumes.
-	@##~                               Optional	
+	@##~                               Optional
 	@##~ COMPOSE_NOT_DETACH=true     - if passed, run in not detach mode.
 	@##~                               Optional
 	@##~ COMPOSE_ENV=PATH            - if passed, run compose with --env-file.
 	@##~                               Optional
 	@##~ COMPOSE_ENV_EXAMPLE=PATH    - if passed, output use this example file for COMPOSE_ENV.
 	@##~                               Optional
-	@##~ COMPOSE_RUN_TARGET=TARGET   - if passed, output use COMPOSE_RUN_TARGET/stop for stop compose 
+	@##~ COMPOSE_RUN_TARGET=TARGET   - if passed, output use COMPOSE_RUN_TARGET/stop for stop compose
 	@##~                               and COMPOSE_RUN_TARGET/logs for output logs in detach mode.
 	@##~                               Optional
 	@${INCLUDE_DOCKER_COMPOSE_UTILS} \

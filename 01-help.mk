@@ -106,7 +106,7 @@ endef
 help:
 	@${INCLUDE_ECHO} \
 	${INCLUDE_MAKE_HELP} \
-	${INCLUDE_SPLIT} \
+	${INCLUDE_STRINGS} \
 	echo -e "Usage: make ${YELLOW_COLOR}<target>${NO_COLOR} ${CYAN_COLOR}OPTION${NO_COLOR}=<value>"; \
 	echo ""; \
 	printf "${BOLD_COLOR}%s${NO_COLOR}\n" "Common. Makefile help"; \

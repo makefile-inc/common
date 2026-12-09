@@ -20,70 +20,85 @@
 #     Arguments:
 #       $1 - string to trim
 #   split_by - split string by separator to global array
+#     Function returns 0 on success, exits with 1 on missing required arguments.
 #     Arguments:
 #       $1 - separator (can be multi-character)
+#            Required.
 #       $2 - name of destination array variable
+#            Required.
 #       $3 - string to split
-#       $4 - function name to transform all values (like trim_spaces). got string argument and returns string. Optional
-#     Also, can pass env AS_KV=true for split by first separator inclusion. In this case to destination array
-#       will write key (first separator inclusion) by 0 index, another as value by 1 index 
-#       Warning! if no separator found, value will be empty, and entry string as key
+#       $4 - function name to transform all values (like trim_spaces). got string argument and returns string.
+#            Optional.
+#     Also, can be passed next envs:
+#       AS_KV=true - split by first separator inclusion. In this case to destination array
+#         will write key (first separator inclusion) by 0 index, another as value by 1 index.
+#         WARNING! If no separator found, value will be empty, and entire string as key.
+#         WARNING! In this case transform function will apply to value only.
 #   split_by_comma - split string by comma-separator to global array
 #     Arguments:
 #       $1 - name of destination array variable
+#            Required.
 #       $2 - string to split
-#       $3 - function name to transform all values (like trim_spaces). got string argument and returns string. Optional
-#     Also, can pass env AS_KV=true for split by first separator inclusion. In this case to destination array
-#       will write key (first separator inclusion) by 0 index, another as value by 1 index 
-#       Warning! if no separator found, value will be empty, and entry string as key
+#       $3 - function name to transform all values (like trim_spaces). got string argument and returns string.
+#            Optional.
+#     Also, can be passed next envs:
+#       AS_KV=true - split by first separator inclusion (see split_by).
 #   split_by_eq - split string by eq-separator (=) to global array
 #     Arguments:
 #       $1 - name of destination array variable
+#            Required.
 #       $2 - string to split
-#       $3 - function name to transform all values (like trim_spaces). got string argument and returns string. Optional
-#     Also, can pass env AS_KV=true for split by first separator inclusion. In this case to destination array
-#       will write key (first separator inclusion) by 0 index, another as value by 1 index 
-#       Warning! if no separator found, value will be empty, and entry string as key
+#       $3 - function name to transform all values (like trim_spaces). got string argument and returns string.
+#            Optional.
+#     Also, can be passed next envs:
+#       AS_KV=true - split by first separator inclusion (see split_by).
 #   split_by_space - split string by space-separator to global array
 #     Arguments:
 #       $1 - name of destination array variable
+#            Required.
 #       $2 - string to split
-#       $3 - function name to transform all values (like trim_spaces). got string argument and returns string. Optional
-#     Also, can pass env AS_KV=true for split by first separator inclusion. In this case to destination array
-#       will write key (first separator inclusion) by 0 index, another as value by 1 index 
-#       Warning! if no separator found, value will be empty, and entry string as key
+#       $3 - function name to transform all values (like trim_spaces). got string argument and returns string.
+#            Optional.
+#     Also, can be passed next envs:
+#       AS_KV=true - split by first separator inclusion (see split_by).
 #   split_by_new_line - split string by new-line-separator to global array
 #     Arguments:
 #       $1 - name of destination array variable
+#            Required.
 #       $2 - string to split
-#       $3 - function name to transform all values (like trim_spaces). got string argument and returns string. Optional
-#     Also, can pass env AS_KV=true for split by first separator inclusion. In this case to destination array
-#       will write key (first separator inclusion) by 0 index, another as value by 1 index 
-#       Warning! if no separator found, value will be empty, and entry string as key
+#       $3 - function name to transform all values (like trim_spaces). got string argument and returns string.
+#            Optional.
+#     Also, can be passed next envs:
+#       AS_KV=true - split by first separator inclusion (see split_by).
 #   append_str_with_separator - append string to end with separator prefix and return
 #     If append only one string, prefix will not add.
 #     End of string always does not contains separator.
-#     If append string is empty, return passed string.
-#     If string for add is empty append string without separator..
+#     If append string is empty, return passed string (unless $4 is non-empty).
+#     If string for add is empty, append string without separator (or separator only if $3 is empty and $4 is non-empty).
 #     Arguments:
 #       $1 - separator, can be empty
 #       $2 - string for add
 #       $3 - append string
-#       $4 - pass not empty string if you want add separator if append string empty
+#       $4 - pass not empty string if you want add separator even if append string is empty
+#            Optional.
 #   append_str_with_new_line - call append_str_with_separator with new line separator
 #     Arguments:
 #       $1 - string for add
 #       $2 - append string
-#       $3 - pass not empty string if you want add separator if append string empty
+#       $3 - pass not empty string if you want add separator even if append string is empty
+#            Optional.
 #   shift_str_on - split string by new line and add prefix (shift) for each line
 #     Arguments:
 #       $1 - string to append prefix (shift)
-#       $2 - count of prefixes to add. if not passed or empty will 1
-#       $3 - prefix to add. if not passed or empty will use one space prefix
+#       $2 - count of prefixes to add.
+#            Optional. By default 1
+#       $3 - prefix to add.
+#            Optional. By default one space ' '
 #   shift_str_on_tab - call shift_str_on with tab prefix
 #     Arguments:
 #       $1 - string to append prefix (shift)
-#       $2 - count of prefixes to add. if not passed or empty will 1
+#       $2 - count of prefixes to add.
+#            Optional. By default 1
 #   escape_re_str - escape string as regexp string (to pass to grep).
 #     Arguments:
 #       $1 - string to escape
@@ -155,9 +170,9 @@
 # 	    e="$$(trim_spaces $$'from end\n  \t\n\t  ')"; \
 # 	    m="$$(trim_spaces $$'\n  \t\n\tin middle\n  \t\n\t  ')"; \
 # 	    n="$$(trim_spaces "no trim")"; \
-# 	    echo "'$$b'";\
-# 	    echo "'$$e'";\
-# 	    echo "'$$m'";\
+# 	    echo "'$$b'"; \
+# 	    echo "'$$e'"; \
+# 	    echo "'$$m'"; \
 # 	    echo "'$$n'"
 # 	test/split:
 # 		@${INCLUDE_STRINGS} \
@@ -193,8 +208,7 @@
 # 		multi=$$'val ba\n b|||bval|||ccc'; \
 # 		split_by '|||' "multi_arr" "$$multi"; \
 # 		echo "Multi-separated:"; \
-# 		print_arr "$${multi_arr[@]}"
-#		print_arr "$${multi_arr[@]}"; \
+# 		print_arr "$${multi_arr[@]}"; \
 #		empty=""; \
 #		split_by_comma "empty_arr" "$$empty"; \
 #		echo "Empty:"; \
@@ -236,7 +250,7 @@ function append_str_with_separator() { \
 	local app="$${3:-}"; \
 	local add_empty_val="$${4:-}"; \
 	if [ -z "$$str" ]; then \
-		if [ -n "$app" ]; then \
+		if [ -n "$$app" ]; then \
 			str="$$app"; \
 		elif [ -n "$$add_empty_val" ]; then \
 			str="$$sep"; \
@@ -264,10 +278,6 @@ function trim_spaces_left() { \
     local trimmed="$${1:-}"; \
     echo -n "$${trimmed#"$${trimmed%%[![:space:]]*}"}"; \
 }; \
-function trim_spaces_left() { \
-    local trimmed="$${1:-}"; \
-    echo -n "$${trimmed#"$${trimmed%%[![:space:]]*}"}"; \
-}; \
 function trim_spaces_right() { \
     local trimmed="$${1:-}"; \
     echo -n "$${trimmed%"$${trimmed##*[![:space:]]}"}"; \
@@ -279,15 +289,15 @@ function trim_spaces() { \
     echo -n "$$trimmed"; \
 }; \
 function split_by() { \
-	local _sep="$${1:-}"; \
+	local _raw_sep="$${1:-}"; \
 	local _dest="$${2:-}"; \
 	local _str="$${3:-}"; \
 	local _transform="$${4:-}"; \
-	if [ -z "$$_sep" ]; then \
+	if [ -z "$$_raw_sep" ]; then \
 		echo -e "${RED_COLOR}Separator for split_by not passed as first arg ${NO_COLOR}" >&2; \
 		exit 1; \
 	fi; \
-	_sep="$$(printf '%s\n' "$$_sep" | sed 's/[]\/$$*.^[]/\\&/g' | sed ':a;N;$$!ba;s/\n/\\n/g')"; \
+	local _sep="$$(printf '%s\n' "$$_raw_sep" | sed 's/[]\/$$*.^[]/\\&/g' | sed ':a;N;$$!ba;s/\n/\\n/g')"; \
 	if [ -z "$$_dest" ]; then \
 		echo -e "${RED_COLOR}Destination array for split_by not passed as second arg ${NO_COLOR}" >&2; \
 		exit 1; \
@@ -309,7 +319,7 @@ function split_by() { \
 			if [ "$$v_indx" -eq 0 ]; then \
 				continue; \
 			fi; \
-			v="$$(append_str_with_separator "$$_sep" "$$v" "$$kv_v" "true")"; \
+			v="$$(append_str_with_separator "$$_raw_sep" "$$v" "$$kv_v" "true")"; \
 		done; \
 		__target_split_array[0]="$${__parsed[0]}"; \
 		__target_split_array[1]="$$("$$_transform" "$$v")"; \
