@@ -427,7 +427,17 @@ _test/split:
 	transform_own="a||b c|| de||g"; \
 	split_by "||" "transform_own_arr" "$$transform_own" "own_transform_fun"; \
 	echo "Transform own:"; \
-	print_arr "$${transform_own_arr[@]}"
+	print_arr "$${transform_own_arr[@]}"; \
+	eq_str="key=v1=v_part="; \
+	AS_KV="true" split_by_eq "eq_kv" "$$eq_str"; \
+	echo "Transform eq as kv:"; \
+	print_arr "$${eq_kv[@]}"; \
+	split_by_eq "eq_arr" "$$eq_str"; \
+	echo "Transform eq:"; \
+	print_arr "$${eq_arr[@]}"; \
+	AS_KV="true" split_by '|||' "multi_arr_kv" "$$multi"; \
+	echo "Multi-separated as kv:"; \
+	print_arr "$${multi_arr_kv[@]}"
 
 _test/trim:
 	@${INCLUDE_SPLIT} \
@@ -662,15 +672,31 @@ _test/docker:
 	declare -A my_dict=(); \
 	my_dict["FIRST_ARG"]="first"; \
     my_dict["SECOND_ARG"]="second"; \
+	dest_tag_consume="nmit212/makefile-common:consume-1"; \
 	function tag_c() { \
 		echo_info "Passed docker file: '$$1'"; \
-		echo -n "nmit212/makefile-common:consume-1"; \
+		echo -n "$$dest_tag_consume"; \
 	}; \
+	declare -A dest_labels=(); \
+	dest_labels["first"]="first-val"; \
+	dest_labels["second.container.io"]="second_val"; \
+	dest_labels["container.io/val-with-spaces"]="second val"; \
+	dest_labels["val_with_eq"]="f=1;second val=val"; \
+	dest_labels["val_with_eq_end"]="f=1="; \
 	id_dest=""; \
-	if ! RES_TAG_DEST_VAR="id_dest" docker_build_tag_consume "tag_c" "my_dict"; then \
+	if ! RES_TAG_DEST_VAR="id_dest" docker_build_tag_consume "tag_c" "my_dict" "dest_labels"; then \
 		exit_with_err "Build failed"; \
 	fi; \
-	echo_info "Result id: '$$id_dest'"
+	echo_info "Result id: '$$id_dest'"; \
+	declare -A labels_of_image=(); \
+	if ! get_image_labels "$$dest_tag_consume" "labels_of_image"; then \
+		exit_with_err "Cannot get labels for image $$dest_tag_consume"; \
+	fi; \
+	echo_info "Labels for image '$${dest_tag_consume}':"; \
+	for lk in "$${!labels_of_image[@]}"; do \
+		lv="$${labels_of_image[$$lk]}"; \
+		echo_info "  '$$lk' -> '$$lv'"; \
+	done
  
  _test/yaml/file: install/yq
 	@${INCLUDE_YAML_UTILS} \

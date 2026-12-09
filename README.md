@@ -70,7 +70,7 @@ Checkout to target version:
 ```bash
 pushd .
 cd makefile-common
-git fetch -a && git checkout v0.28.0
+git fetch -a && git checkout v0.29.0
 popd
 ```
 
@@ -97,7 +97,7 @@ include $(CURDIR)/makefile-common/include.mk.inc
 ## Update as submodule
 
 ```bash
-make common/git/submodule/upgrade SUBMODULE_DIR="makefile-common" CHECKOUT_TO="v0.28.0"
+make common/git/submodule/upgrade SUBMODULE_DIR="makefile-common" CHECKOUT_TO="v0.29.0"
 ```
 
 or to latest tag:
@@ -111,7 +111,7 @@ or manually:
 ```bash
 pushd .
 cd makefile-common
-git fetch -a && git checkout v0.28.0
+git fetch -a && git checkout v0.29.0
 popd
 ```
 
@@ -329,120 +329,13 @@ Next definitions can be included multiple times because sh redeclare function wi
   
     Arguments:
     - `$1` - var name
-- `INCLUDE_SPLIT` - add next sh functions:
-    - `trim_spaces_left` - trim whitespaces from left.
+- `INCLUDE_SPLIT` - **WARNING! DEPRECATED!**
+   
+   **All functions move to `INCLUDE_STRINGS`**
+   
+   **For backward compatibility includes `INCLUDE_STRINGS`**
 
-      Arguments:
-      - `$1` - string to trim
-    - `trim_spaces_right` - trim whitespaces from right.
-
-      Arguments:
-      - `$1` - string to trim
-    - `trim_spaces` - trim whitespaces from right and left.
-
-      Arguments:
-      - `$1` - string to trim
-    - `split_by` - split string by separator to global array.
-
-      Arguments:
-      - `$1` - separator (can be multi-character)
-      - `$2` - name of destination array variable
-      - `$3` - string to split
-      - `$4` - function name to transform all values (like `trim_spaces`). got string argument and returns string. Optional
-    - `split_by_comma` - split string by comma-separator to global array.
-
-      Arguments:
-      - `$1` - name of destination array variable
-      - `$2` - string to split
-      - `$3` - function name to transform all values (like `trim_spaces`). got string argument and returns string. Optional
-    - `split_by_space` - split string by space-separator to global array.
-
-      Arguments:
-      - `$1` - name of destination array variable
-      - `$2` - string to split
-      - `$3` - function name to transform all values (like `trim_spaces`). got string argument and returns string. Optional
-    - `split_by_new_line` - split string by new-line-separator to global array.
-
-      Arguments:
-      - `$1` - name of destination array variable
-      - `$2` - string to split
-      - `$3` - function name to transform all values (like `trim_spaces`). got string argument and returns string. Optional
-
-  Example:
-  ```Makefile
-  include *.mk
-  test/trim:
-  	@${INCLUDE_SPLIT} \
-  	b="$$(trim_spaces $$'\n  \t\n\t   from begin')"; \
-  	e="$$(trim_spaces $$'from end\n  \t\n\t  ')"; \
-  	m="$$(trim_spaces $$'\n  \t\n\tin middle\n  \t\n\t  ')"; \
-  	n="$$(trim_spaces "no trim")"; \
-  	echo "'$$b'";\
-  	echo "'$$e'";\
-  	echo "'$$m'";\
-  	echo "'$$n'"
-  test/split:
-  	@${INCLUDE_SPLIT} \
-  	function print_arr() { \
-  		local function_array=("$$@"); \
-  		if [ "$${#function_array[@]}" -eq 0 ]; then \
-  			echo "Got empty array"; \
-  			return; \
-  		fi; \
-  		for item in "$${function_array[@]}"; do \
-    			echo "Value: '$$item'"; \
-    	done; \
-  	}; \
-  	function own_transform_fun() { \
-  		echo -n "transformed: '$${1:-}'"; \
-  	}; \
-  	comma="a,b c,d"; \
-  	split_by_comma "comma_arr" "$$comma"; \
-  	echo "Comma-separated:"; \
-  	print_arr "$${comma_arr[@]}"; \
-  	new_line=$$'Hello with\n Name'; \
-  	split_by_new_line "new_line_arr" "$$new_line"; \
-  	echo "New line-separated:"; \
-  	print_arr "$${new_line_arr[@]}"; \
-  	spaces=$$'val ba bbval\nccc'; \
-  	split_by_space "spaces_arr" "$$spaces"; \
-  	echo "Spaces-separated:"; \
-  	print_arr "$${spaces_arr[@]}"; \
-  	own=$$'val ba. bbval\nccc'; \
-  	split_by '.' "own_arr" "$$own"; \
-  	echo "Dot-separated:"; \
-  	print_arr "$${own_arr[@]}"; \
-  	multi=$$'val ba\n b|||bval|||ccc'; \
-  	split_by '|||' "multi_arr" "$$multi"; \
-  	echo "Multi-separated:"; \
-  	print_arr "$${multi_arr[@]}"
-  	print_arr "$${multi_arr[@]}"; \
-  	empty=""; \
-  	split_by_comma "empty_arr" "$$empty"; \
-  	echo "Empty:"; \
-  	print_arr "$${empty_arr[@]}"; \
-  	trim_left=$$'a, b b,,  c,\n d ,e f,'; \
-  	split_by_comma "trim_left_arr" "$$trim_left" "trim_spaces_left"; \
-  	echo "Transform trim left:"; \
-  	print_arr "$${trim_left_arr[@]}"; \
-  	trim_right=$$'a ,b b ,  c  ,d \n,e f'; \
-  	split_by_comma "trim_right_arr" "$$trim_right" "trim_spaces_right"; \
-  	echo "Transform trim right:"; \
-  	print_arr "$${trim_right_arr[@]}"; \
-  	trim_all=$$' a , b b ,  c,\n d \n,e f,g '; \
-  	split_by_comma "trim_all_arr" "$$trim_all" "trim_spaces"; \
-  	echo "Transform trim all:"; \
-  	print_arr "$${trim_all_arr[@]}"; \
-  	trim_all_empty=""; \
-  	split_by_comma "trim_all_empty_arr" "$$trim_all_empty" "trim_spaces"; \
-  	echo "Transform trim all empty:"; \
-  	print_arr "$${trim_all_empty_arr[@]}"; \
-  	transform_own="a||b c|| de||g"; \
-  	split_by "||" "transform_own_arr" "$$transform_own" "own_transform_fun"; \
-  	echo "Transform own:"; \
-  	print_arr "$${transform_own_arr[@]}"
-  ```
-- `INCLUDE_STRINGS` - add next sh functions (`INCLUDE_SPLIT` also included):
+- `INCLUDE_STRINGS` - add next sh functions:
     - `append_str_with_separator` - append string to end with separator prefix and return.
       If append only one string, prefix will not add.
 
@@ -456,6 +349,9 @@ Next definitions can be included multiple times because sh redeclare function wi
       - `$1` - separator, can be empty
       - `$2` - string for add
       - `$3` - append string
+      - `$4` - pass not empty string if you want add separator even if append string is empty
+        
+        Optional.
     - `append_str_with_new_line - call `append_str_with_separator` with new line separator.
 
       Arguments:
@@ -476,7 +372,83 @@ Next definitions can be included multiple times because sh redeclare function wi
 
       Arguments:
       - `$1` - string to escape.
+    - `trim_spaces_left` - trim whitespaces from left.
 
+      Arguments:
+      - `$1` - string to trim
+    - `trim_spaces_right` - trim whitespaces from right.
+
+      Arguments:
+      - `$1` - string to trim
+    - `trim_spaces` - trim whitespaces from right and left.
+
+      Arguments:
+      - `$1` - string to trim
+    - `split_by` - split string by separator to global array.
+
+      Arguments:
+      - `$1` - separator (can be multi-character)
+      - `$2` - name of destination array variable
+      - `$3` - string to split
+      - `$4` - function name to transform all values (like `trim_spaces`). got string argument and returns string. 
+        Optional
+
+      Also, can be passed next envs:
+      - `AS_KV=true` - split by first separator inclusion. In this case to destination array
+         will write key (first separator inclusion) by 0 index, another as value by 1 index.
+         
+         **WARNING!** If no separator found, value will be empty, and entire string as key.
+         
+         **WARNING!** In this case transform function will apply to value only.
+    - `split_by_comma` - split string by comma-separator to global array.
+
+      Arguments:
+      - `$1` - name of destination array variable
+      - `$2` - string to split
+      - `$3` - function name to transform all values (like `trim_spaces`). got string argument and returns string. 
+        
+        Optional
+
+      Also, can be passed next envs:
+      - `AS_KV=true` - split by first separator inclusion. In this case to destination array
+         will write key (first separator inclusion) by 0 index, another as value by 1 index.
+         
+         **WARNING!** If no separator found, value will be empty, and entire string as key.
+         
+         **WARNING!** In this case transform function will apply to value only.
+    - `split_by_space` - split string by space-separator to global array.
+
+      Arguments:
+      - `$1` - name of destination array variable
+      - `$2` - string to split
+      - `$3` - function name to transform all values (like `trim_spaces`). got string argument and returns string. 
+      
+        Optional
+
+      Also, can be passed next envs:
+      - `AS_KV=true` - split by first separator inclusion. In this case to destination array
+         will write key (first separator inclusion) by 0 index, another as value by 1 index.
+         
+         **WARNING!** If no separator found, value will be empty, and entire string as key.
+         
+         **WARNING!** In this case transform function will apply to value only.
+    - `split_by_new_line` - split string by new-line-separator to global array.
+
+      Arguments:
+      - `$1` - name of destination array variable
+      - `$2` - string to split
+      - `$3` - function name to transform all values (like `trim_spaces`). got string argument and returns string. 
+      
+        Optional.
+
+      Also, can be passed next envs:
+      - `AS_KV=true` - split by first separator inclusion. In this case to destination array
+         will write key (first separator inclusion) by 0 index, another as value by 1 index.
+         
+         **WARNING!** If no separator found, value will be empty, and entire string as key.
+         
+         **WARNING!** In this case transform function will apply to value only.
+  
   Example:
   ```Makefile
   include *.mk
@@ -540,7 +512,87 @@ Next definitions can be included multiple times because sh redeclare function wi
   	escaped_for_escape="$$(escape_re_str "$$for_escape")"; \
   	echo_info "Escape re '$$not_need': '$$escaped_not_need'"; \
   	echo_info "Escape re '$$for_escape': '$$escaped_for_escape'"
-
+    test/trim:
+  	@${INCLUDE_STRINGS} \
+  	b="$$(trim_spaces $$'\n  \t\n\t   from begin')"; \
+  	e="$$(trim_spaces $$'from end\n  \t\n\t  ')"; \
+  	m="$$(trim_spaces $$'\n  \t\n\tin middle\n  \t\n\t  ')"; \
+  	n="$$(trim_spaces "no trim")"; \
+  	echo "'$$b'";\
+  	echo "'$$e'";\
+  	echo "'$$m'";\
+  	echo "'$$n'"
+  test/split:
+  	@${INCLUDE_STRINGS} \
+  	function print_arr() { \
+  		local function_array=("$$@"); \
+  		if [ "$${#function_array[@]}" -eq 0 ]; then \
+  			echo "Got empty array"; \
+  			return; \
+  		fi; \
+  		for item in "$${function_array[@]}"; do \
+    			echo "Value: '$$item'"; \
+    	done; \
+  	}; \
+  	function own_transform_fun() { \
+  		echo -n "transformed: '$${1:-}'"; \
+  	}; \
+  	comma="a,b c,d"; \
+  	split_by_comma "comma_arr" "$$comma"; \
+  	echo "Comma-separated:"; \
+  	print_arr "$${comma_arr[@]}"; \
+  	new_line=$$'Hello with\n Name'; \
+  	split_by_new_line "new_line_arr" "$$new_line"; \
+  	echo "New line-separated:"; \
+  	print_arr "$${new_line_arr[@]}"; \
+  	spaces=$$'val ba bbval\nccc'; \
+  	split_by_space "spaces_arr" "$$spaces"; \
+  	echo "Spaces-separated:"; \
+  	print_arr "$${spaces_arr[@]}"; \
+  	own=$$'val ba. bbval\nccc'; \
+  	split_by '.' "own_arr" "$$own"; \
+  	echo "Dot-separated:"; \
+  	print_arr "$${own_arr[@]}"; \
+  	multi=$$'val ba\n b|||bval|||ccc'; \
+  	split_by '|||' "multi_arr" "$$multi"; \
+  	echo "Multi-separated:"; \
+  	print_arr "$${multi_arr[@]}"
+  	print_arr "$${multi_arr[@]}"; \
+  	empty=""; \
+  	split_by_comma "empty_arr" "$$empty"; \
+  	echo "Empty:"; \
+  	print_arr "$${empty_arr[@]}"; \
+  	trim_left=$$'a, b b,,  c,\n d ,e f,'; \
+  	split_by_comma "trim_left_arr" "$$trim_left" "trim_spaces_left"; \
+  	echo "Transform trim left:"; \
+  	print_arr "$${trim_left_arr[@]}"; \
+  	trim_right=$$'a ,b b ,  c  ,d \n,e f'; \
+  	split_by_comma "trim_right_arr" "$$trim_right" "trim_spaces_right"; \
+  	echo "Transform trim right:"; \
+  	print_arr "$${trim_right_arr[@]}"; \
+  	trim_all=$$' a , b b ,  c,\n d \n,e f,g '; \
+  	split_by_comma "trim_all_arr" "$$trim_all" "trim_spaces"; \
+  	echo "Transform trim all:"; \
+  	print_arr "$${trim_all_arr[@]}"; \
+  	trim_all_empty=""; \
+  	split_by_comma "trim_all_empty_arr" "$$trim_all_empty" "trim_spaces"; \
+  	echo "Transform trim all empty:"; \
+  	print_arr "$${trim_all_empty_arr[@]}"; \
+  	transform_own="a||b c|| de||g"; \
+  	split_by "||" "transform_own_arr" "$$transform_own" "own_transform_fun"; \
+  	echo "Transform own:"; \
+  	print_arr "$${transform_own_arr[@]}"; \
+  	print_arr "$${transform_own_arr[@]}"; \
+  	eq_str="key=v1=v_part="; \
+  	AS_KV="true" split_by_eq "eq_kv" "$$eq_str"; \
+  	echo "Transform eq as kv:"; \
+  	print_arr "$${eq_kv[@]}"; \
+  	split_by_eq "eq_arr" "$$eq_str"; \
+  	echo "Transform eq:"; \
+  	print_arr "$${eq_arr[@]}"; \
+  	AS_KV="true" split_by '|||' "multi_arr_kv" "$$multi"; \
+  	echo "Multi-separated as kv:"; \
+  	print_arr "$${multi_arr_kv[@]}"
   ```
 - `INCLUDE_MAKE_HELP` - add next sh functions:
   - `out_help_for_file` - output help for Makefile file.
@@ -987,12 +1039,19 @@ Next definitions can be included multiple times because sh redeclare function wi
       because dict will not pass to sub-shell!
 
       Optional.
-    - `$3` - docker file to build
+    - `$3` - labels dict name.
+      **WARNING!** If you pass labels dict, pass result tag destination var
+      
+      via `RES_TAG_DEST_VAR` env and do not use sub-shell like `$()`
+      because dict will not pass to sub-shell!
+      
+      Optional.
+    - `$4` - docker file to build
          
       Can be passed via env `DOCKER_IMAGE_BUILD_FILE`
       
       Optional. By default `$(CURDIR)/Dockerfile`
-    - `$4` - docker context
+    - `$5` - docker context
       
       Can be passed via env `DOCKER_IMAGE_BUILD_CONTEXT`
       
@@ -1038,12 +1097,19 @@ Next definitions can be included multiple times because sh redeclare function wi
       because dict will not pass to sub-shell!
 
       Optional.
-    - `$3` - docker file to build.
+    - `$3` - labels dict name.
+      **WARNING!** If you pass labels dict, pass result tag destination var
+      
+      via `RES_TAG_DEST_VAR` env and do not use sub-shell like `$()`
+      because dict will not pass to sub-shell!
+      
+      Optional.
+    - `$4` - docker file to build.
 
       Can be passed via env `DOCKER_IMAGE_BUILD_FILE`
       
       Optional. By default `$(CURDIR)/Dockerfile`
-    - `$4` - docker context
+    - `$5` - docker context
       
       Can be passed via env DOCKER_IMAGE_BUILD_CONTEXT
       
@@ -1084,6 +1150,19 @@ Next definitions can be included multiple times because sh redeclare function wi
     - `$...` - another args passed to docker build function
 
     Also, you can pass needed envs for passed function.
+  - `get_image_labels` - consume docker image labels to dict
+    **WARNING!** Do not call inside a subshell `$()` because changes to the destination
+    nameref dict will be lost in the parent shell.
+    
+    Function returns 0 on success, 1 on error.
+    
+    Arguments:
+    - `$1` - docker image name.
+      
+      Required.
+    - `$2` - dest dict variable name.
+      
+      Required.
   - `get_containers_with_labels_obj` - returns json array with docker containers but Labels is object
     
     Arguments: do not take any arguments
@@ -1143,7 +1222,7 @@ Next definitions can be included multiple times because sh redeclare function wi
   	echo_info "Result id: '$$id_dest'"
   ```
 
-- `INCLUDE_YAML_UTILS` - add next sh functions (`INCLUDE_BASH` and `INCLUDE_SPLIT` also included):
+- `INCLUDE_YAML_UTILS` - add next sh functions (`INCLUDE_BASH` and `INCLUDE_STRINGS` also included):
 
   All functions can be used for both `YAML` and `JSON` content/files because `YAML` is backward-compatible with `JSON`.
 

@@ -145,7 +145,7 @@
 # Can be included multiple times because sh redeclare function without error
 define INCLUDE_YAML_UTILS
 ${INCLUDE_BASH} \
-${INCLUDE_SPLIT} \
+${INCLUDE_STRINGS} \
 function __yaml_no_transform() { \
 	echo -n "$${1:-}"; \
 }; \
