@@ -46,6 +46,10 @@ __DEFAULT_DOCKER_FILE = $(CURDIR)/Dockerfile
 #       RES_TAG_DEST_VAR=var_name - set result tag to variable instead of print to stdout
 #       DOCKER_IMAGE_BUILD_PLAIN_OUT=true - for enable plain output for build
 #       DOCKER_IMAGE_BUILD_CACHE_SOURCE="cache_source" - add cache source
+#       DOCKER_IMAGE_BUILD_PLATFORMS="linux/amd64,linux/arm64" - build multi-arch image via docker buildx (requires DOCKER_IMAGE_BUILD_AND_PUSH=true)
+#       DOCKER_IMAGE_BUILD_BUILDER="builder_name" - buildx builder instance name
+#       DOCKER_IMAGE_BUILD_AUTO_BUILDER=true - automatically create/use docker-container buildx builder if current driver does not support multi-arch
+#       DOCKER_IMAGE_BUILD_SKIP_BINFMT_CHECK=true - skip local QEMU binfmt handler check (e.g. for remote buildx nodes)
 #   docker_build_tag_consume - build docker image with tag consume function
 #     Function output to stdout (or to variable passed via env RES_TAG_DEST_VAR) result tag of build with image sha in format
 #       repo/image@sha256:...
@@ -82,6 +86,10 @@ __DEFAULT_DOCKER_FILE = $(CURDIR)/Dockerfile
 #       RES_TAG_DEST_VAR=var_name - set result tag to variable instead of print to stdout
 #       DOCKER_IMAGE_BUILD_PLAIN_OUT=true - for enable plain output for build
 #       DOCKER_IMAGE_BUILD_CACHE_SOURCE="cache_source" - add cache source
+#       DOCKER_IMAGE_BUILD_PLATFORMS="linux/amd64,linux/arm64" - build multi-arch image via docker buildx (requires DOCKER_IMAGE_BUILD_AND_PUSH=true)
+#       DOCKER_IMAGE_BUILD_BUILDER="builder_name" - buildx builder instance name
+#       DOCKER_IMAGE_BUILD_AUTO_BUILDER=true - automatically create/use docker-container buildx builder if current driver does not support multi-arch
+#       DOCKER_IMAGE_BUILD_SKIP_BINFMT_CHECK=true - skip local QEMU binfmt handler check (e.g. for remote buildx nodes)
 #   docker_build_and_push - build and push docker image
 #     Function output to stdout (or to variable passed via env RES_TAG_DEST_VAR) result tag of build with image sha in format
 #       repo/image@sha256:...
@@ -254,6 +262,70 @@ function __docker_push_if_set_env() { \
 	__docker_push "$$tag" "$$id_file"; \
 	return $$?; \
 }; \
+function __check_buildx_platforms() { \
+	if [ -n "$${DOCKER_IMAGE_BUILD_SKIP_BINFMT_CHECK:-}" ]; then \
+		return 0; \
+	fi; \
+	local platforms="$$1"; \
+	local host_arch="$$(uname -m)"; \
+	local native_plat=""; \
+	case "$$host_arch" in \
+		x86_64|amd64) native_plat="linux/amd64" ;; \
+		aarch64|arm64) native_plat="linux/arm64" ;; \
+		armv7l|armv7) native_plat="linux/arm/v7" ;; \
+	esac; \
+	local -a plat_list=(); \
+	IFS=',' read -r -a plat_list <<< "$$platforms"; \
+	local plat=""; \
+	for plat in "$${plat_list[@]}"; do \
+		plat="$$(trim_spaces "$$plat")"; \
+		if [ -z "$$plat" ] || [ "$$plat" == "$$native_plat" ]; then \
+			continue; \
+		fi; \
+		local qemu_bin=""; \
+		case "$$plat" in \
+			linux/arm64*) qemu_bin="qemu-aarch64" ;; \
+			linux/amd64*) qemu_bin="qemu-x86_64" ;; \
+			linux/arm*) qemu_bin="qemu-arm" ;; \
+			linux/riscv64*) qemu_bin="qemu-riscv64" ;; \
+			linux/ppc64le*) qemu_bin="qemu-ppc64le" ;; \
+			linux/s390x*) qemu_bin="qemu-s390x" ;; \
+		esac; \
+		if [ -n "$$qemu_bin" ] && [ ! -e "/proc/sys/fs/binfmt_misc/$$qemu_bin" ] && [ ! -e "/proc/sys/fs/binfmt_misc/buildkit-$$qemu_bin" ]; then \
+			echo_error "QEMU binfmt handler '$$qemu_bin' for platform '$$plat' is not registered on host ($$host_arch)"; \
+			echo_error "Run 'make docker/buildx/install-qemu' or 'docker run --privileged --rm tonistiigi/binfmt --install all'"; \
+			return 255; \
+		fi; \
+	done; \
+	return 0; \
+}; \
+function __ensure_buildx_builder() { \
+	local builder="$${1:-}"; \
+	if [ -n "$$builder" ]; then \
+		echo -n "$$builder"; \
+		return 0; \
+	fi; \
+	local inspect_out=""; \
+	inspect_out="$$(docker buildx inspect 2>/dev/null || true)"; \
+	if printf '%s\n' "$$inspect_out" | grep -Eq '^Driver:[[:space:]]*docker-container'; then \
+		echo -n ""; \
+		return 0; \
+	fi; \
+	if [ -z "$${DOCKER_IMAGE_BUILD_AUTO_BUILDER:-}" ]; then \
+		echo -n ""; \
+		return 0; \
+	fi; \
+	local auto_builder="makefile-common-multiarch"; \
+	if ! docker buildx inspect "$$auto_builder" >/dev/null 2>&1; then \
+		echo_info "Creating multi-arch buildx builder '$$auto_builder' with docker-container driver"; \
+		if ! docker buildx create --name "$$auto_builder" --driver docker-container >/dev/null 2>&1; then \
+			echo_error "cannot create buildx builder '$$auto_builder'"; \
+			return 255; \
+		fi; \
+	fi; \
+	echo -n "$$auto_builder"; \
+	return 0; \
+}; \
 function __docker_build() { \
 	local docker_file="$$1"; \
 	local docker_context="$$2"; \
@@ -283,6 +355,27 @@ function __docker_build() { \
 	if [ -z "$$tag" ]; then \
 		echo_error "docker tag is empty"; \
 		return 255; \
+	fi; \
+	local platforms="$${DOCKER_IMAGE_BUILD_PLATFORMS:-}"; \
+	local builder="$${DOCKER_IMAGE_BUILD_BUILDER:-}"; \
+	if [ -n "$$platforms" ] && [ -z "$${DOCKER_IMAGE_BUILD_AND_PUSH:-}" ]; then \
+		echo_error "DOCKER_IMAGE_BUILD_PLATFORMS requires DOCKER_IMAGE_BUILD_AND_PUSH=true because multi-arch images cannot be loaded into local docker daemon"; \
+		return 255; \
+	fi; \
+	local -a docker_cmd=("docker"); \
+	if [ -n "$$platforms" ]; then \
+		if ! __check_buildx_platforms "$$platforms"; then \
+			return 255; \
+		fi; \
+		if ! builder="$$(__ensure_buildx_builder "$$builder")"; then \
+			return 255; \
+		fi; \
+		docker_cmd+=("buildx" "build" "--platform" "$$platforms"); \
+		if [ -n "$$builder" ]; then \
+			docker_cmd+=("--builder" "$$builder"); \
+		fi; \
+	else \
+		docker_cmd+=("build"); \
 	fi; \
 	local -a docker_args=( \
 		"-f" \
@@ -329,6 +422,43 @@ function __docker_build() { \
 			docker_args+=("$${_name}=$${_val}"); \
 		done; \
 	fi; \
+	if [ -n "$$platforms" ]; then \
+		local meta_file=""; \
+		if ! meta_file="$$(mktemp -t docker-buildx-meta.XXXXXXXXXX)"; then \
+			echo_error "cannot create temp file for buildx metadata"; \
+			return 255; \
+		fi; \
+		docker_args+=("--push" "--metadata-file" "$$meta_file" "$$docker_context"); \
+		local docker_ret="0"; \
+		if "$${docker_cmd[@]}" "$${docker_args[@]}" >&2; then \
+			local jq_bin="$(JQ_BIN_FULL)"; \
+			local digest=""; \
+			if [ -x "$$jq_bin" ]; then \
+				digest="$$("$$jq_bin" -r '."containerimage.digest" // empty' "$$meta_file" 2>/dev/null || true)"; \
+			fi; \
+			__remove_id_file "$$meta_file"; \
+			local out_image=""; \
+			if [ -n "$$digest" ]; then \
+				out_image="$$(__out_full_id_tag "$$digest" "$$tag")"; \
+			else \
+				echo_warn "cannot extract containerimage.digest from buildx metadata for '$$tag'. Fallback to tag"; \
+				out_image="$$tag"; \
+			fi; \
+			if [ -n "$${RES_TAG_DEST_VAR:-}" ]; then \
+				local -n __docker_id_dest="$$RES_TAG_DEST_VAR"; \
+				__docker_id_dest="$$out_image"; \
+			else \
+				echo -n "$$out_image"; \
+			fi; \
+			echo "" >&2; \
+			return 0; \
+		else \
+			docker_ret="$$?"; \
+		fi; \
+		__remove_id_file "$$meta_file"; \
+		echo_error "docker buildx '$$docker_file' failed with exit code $$docker_ret"; \
+		return "$$docker_ret"; \
+	fi; \
 	local id_file=""; \
 	if ! id_file="$$(mktemp -t docker-image-id.XXXXXXXXXX)"; then \
 		echo_warn "cannot create temp file for output image id. skip output image id"; \
@@ -340,7 +470,7 @@ function __docker_build() { \
 	fi; \
 	docker_args+=("$$docker_context"); \
 	local docker_ret="0"; \
-	if docker build "$${docker_args[@]}" >&2; then \
+	if "$${docker_cmd[@]}" "$${docker_args[@]}" >&2; then \
 		local out_image=""; \
 		out_image="$$(__docker_push_if_set_env "$$tag" "$$id_file")"; \
 		docker_ret="$$?"; \
@@ -685,6 +815,28 @@ check/installed/docker/compose: check/installed/docker ## Check docker compose p
 		exit_with_err "docker compose plugin is not installed"; \
 	fi
 
+##@ Common. Docker multi-arch build 
+
+check/installed/docker/buildx: check/installed/docker ## Check docker buildx plugin is installed
+	@${INCLUDE_ECHO} \
+	if ! docker buildx version > /dev/null 2>&1; then \
+		exit_with_err "docker buildx plugin is not installed"; \
+	fi
+
+docker/buildx/install-qemu: check/installed/docker/buildx ## Register QEMU binfmt emulators for multi-arch docker builds
+	@##~ BINFMT_IMAGE=IMAGE - binfmt installer image (default: tonistiigi/binfmt)
+	@##~ BINFMT_ARCHS=LIST  - architectures to install (default: all)
+	@${INCLUDE_ECHO} \
+	binfmt_img="$${BINFMT_IMAGE:-tonistiigi/binfmt}"; \
+	binfmt_archs="$${BINFMT_ARCHS:-all}"; \
+	echo_info "Installing QEMU binfmt handlers ($$binfmt_archs) via $$binfmt_img..."; \
+	if ! docker run --privileged --rm "$$binfmt_img" --install "$$binfmt_archs"; then \
+		exit_with_err "Failed to install QEMU binfmt handlers"; \
+	fi; \
+	echo_info "QEMU binfmt handlers installed successfully"
+
+##@ Common. Docker compose run
+
 docker/compose/run: check/installed/docker/compose ## down and up docker compose
 	@##~ COMPOSE_FILE=PATH           - docker compose file
 	@##~                               Optional. By default, $(CURDIR)/docker-compose.yaml
@@ -822,4 +974,4 @@ docker/compose/logs: check/installed/docker/compose ## show logs for docker comp
 	fi; \
 	run_compose "__logs_compose_args" "$${args[@]}"
 
-.PHONY: check/installed/docker check/installed/docker/compose docker/compose/run docker/compose/stop docker/compose/logs
+.PHONY: check/installed/docker check/installed/docker/compose check/installed/docker/buildx docker/buildx/install-qemu docker/compose/run docker/compose/stop docker/compose/logs
