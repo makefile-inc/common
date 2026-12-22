@@ -70,7 +70,7 @@ Checkout to target version:
 ```bash
 pushd .
 cd makefile-common
-git fetch -a && git checkout v0.29.0
+git fetch -a && git checkout v0.30.0
 popd
 ```
 
@@ -97,7 +97,7 @@ include $(CURDIR)/makefile-common/include.mk.inc
 ## Update as submodule
 
 ```bash
-make common/git/submodule/upgrade SUBMODULE_DIR="makefile-common" CHECKOUT_TO="v0.29.0"
+make common/git/submodule/upgrade SUBMODULE_DIR="makefile-common" CHECKOUT_TO="v0.30.0"
 ```
 
 or to latest tag:
@@ -111,7 +111,7 @@ or manually:
 ```bash
 pushd .
 cd makefile-common
-git fetch -a && git checkout v0.29.0
+git fetch -a && git checkout v0.30.0
 popd
 ```
 
@@ -1022,6 +1022,14 @@ Next definitions can be included multiple times because sh redeclare function wi
 
     **Also**, every push **can modify result digest** and you will get different digest on each push!
 
+    **For multi-arch images building** pass `DOCKER_IMAGE_BUILD_PLATFORMS` and `DOCKER_IMAGE_BUILD_AND_PUSH=true`.
+    If you build on one host, pass make dep target `docker/buildx/install-qemu` for register QEMU binfmt emulators.
+    By default, uses `tonistiigi/binfmt` image (can be redeclared with param `BINFMT_IMAGE`).
+    If you build on multiple hosts, can pass `DOCKER_IMAGE_BUILD_SKIP_BINFMT_CHECK=true`.
+    By default, function creates builder instance. If you use your own prepared builder instance, 
+    you can pass instance name via `DOCKER_IMAGE_BUILD_BUILDER` param.
+    **Warning!** With multi-arch build returned id will non-hashed image id!
+
     Function returns `255` code with invalid params or internal errors.
     Otherwise returns exit code from last docker operation.
   
@@ -1062,6 +1070,10 @@ Next definitions can be included multiple times because sh redeclare function wi
     - `RES_TAG_DEST_VAR=var_name` - set result tag to variable instead of print to stdout
     - `DOCKER_IMAGE_BUILD_PLAIN_OUT=true` - for enable plain output for build
     - `DOCKER_IMAGE_BUILD_CACHE_SOURCE="cache_source"` - add cache source
+    - `DOCKER_IMAGE_BUILD_PLATFORMS="linux/amd64,linux/arm64"` - build multi-arch image via `docker buildx` (requires `DOCKER_IMAGE_BUILD_AND_PUSH=true`)
+    - `DOCKER_IMAGE_BUILD_BUILDER="builder_name"` - `buildx` builder instance name
+    - `DOCKER_IMAGE_BUILD_AUTO_BUILDER=true` - automatically create/use `docker-container` `buildx` builder if current driver does not support multi-arch
+    - `DOCKER_IMAGE_BUILD_SKIP_BINFMT_CHECK=true` - skip local QEMU `binfmt` handler check (e.g. for remote `buildx` nodes)
   - `docker_build_tag_consume` - build docker image with tag consume function.  
 
     Function output to stdout (or to variable passed via env `RES_TAG_DEST_VAR`) result tag of build with image sha in format:
@@ -1079,6 +1091,14 @@ Next definitions can be included multiple times because sh redeclare function wi
     that got with `DOCKER_IMAGE_BUILD_AND_PUSH` env set!
 
     **Also**, every push **can modify result digest** and you will get different digest on each push!
+
+    **For multi-arch images building** pass `DOCKER_IMAGE_BUILD_PLATFORMS` and `DOCKER_IMAGE_BUILD_AND_PUSH=true`.
+    If you build on one host, pass make dep target `docker/buildx/install-qemu` for register QEMU binfmt emulators.
+    By default, uses `tonistiigi/binfmt` image (can be redeclared with param `BINFMT_IMAGE`).
+    If you build on multiple hosts, can pass `DOCKER_IMAGE_BUILD_SKIP_BINFMT_CHECK=true`.
+    By default, function creates builder instance. If you use your own prepared builder instance, 
+    you can pass instance name via `DOCKER_IMAGE_BUILD_BUILDER` param.
+    **Warning!** With multi-arch build returned id will non-hashed image id!  
 
     Function returns `255` code with invalid params or internal errors.
     Otherwise returns exit code from last docker operation.
@@ -1120,6 +1140,10 @@ Next definitions can be included multiple times because sh redeclare function wi
     - `RES_TAG_DEST_VAR=var_name` - set result tag to variable instead of print to stdout
     - `DOCKER_IMAGE_BUILD_PLAIN_OUT=true` - for enable plain output for build
     - `DOCKER_IMAGE_BUILD_CACHE_SOURCE="cache_source"` - add cache source
+    - `DOCKER_IMAGE_BUILD_PLATFORMS="linux/amd64,linux/arm64"` - build multi-arch image via `docker buildx` (requires `DOCKER_IMAGE_BUILD_AND_PUSH=true`)
+    - `DOCKER_IMAGE_BUILD_BUILDER="builder_name"` - `buildx` builder instance name
+    - `DOCKER_IMAGE_BUILD_AUTO_BUILDER=true` - automatically create/use `docker-container` `buildx` builder if current driver does not support multi-arch
+    - `DOCKER_IMAGE_BUILD_SKIP_BINFMT_CHECK=true` - skip local QEMU `binfmt` handler check (e.g. for remote `buildx` nodes)
   - `docker_build_and_push` - build and push docker image.
 
     Function output to stdout (or to variable passed via env `RES_TAG_DEST_VAR`) result tag of build with image sha in format:
@@ -1137,6 +1161,14 @@ Next definitions can be included multiple times because sh redeclare function wi
     that got with `DOCKER_IMAGE_BUILD_AND_PUSH` env set!
 
     **Also**, every push **can modify result digest** and you will get different digest on each push!
+
+    **For multi-arch images building** pass `DOCKER_IMAGE_BUILD_PLATFORMS` and `DOCKER_IMAGE_BUILD_AND_PUSH=true`.
+    If you build on one host, pass make dep target `docker/buildx/install-qemu` for register QEMU binfmt emulators.
+    By default, uses `tonistiigi/binfmt` image (can be redeclared with param `BINFMT_IMAGE`).
+    If you build on multiple hosts, can pass `DOCKER_IMAGE_BUILD_SKIP_BINFMT_CHECK=true`.
+    By default, function creates builder instance. If you use your own prepared builder instance, 
+    you can pass instance name via `DOCKER_IMAGE_BUILD_BUILDER` param.
+    **Warning!** With multi-arch build returned id will non-hashed image id! 
 
     Function returns `255` code with invalid params or internal errors.
     Otherwise returns exit code from last docker operation.
@@ -1984,6 +2016,16 @@ If this parameter not passed, use `$(CURDIR)/docker-compose.yaml` file.
 
 - `check/installed/docker` - `docker` is installed in the system
 - `check/installed/docker/compose` - `docker compose` plugin is installed for docker
+- `check/installed/docker/buildx` - `docker buildx` plugin is installed for docker
+- `docker/buildx/install-qemu` - register QEMU `binfmt` emulators for multi-arch docker builds.
+
+  Params:
+  - `BINFMT_IMAGE` = *IMAGE* - `binfmt` installer image.
+
+    Optional. By default `tonistiigi/binfmt`
+  - `BINFMT_ARCHS` = *LIST* - architectures to install.
+
+    Optional. By default `all`
 - `docker/compose/run` - down and up docker compose.
   
   Params:

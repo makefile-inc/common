@@ -678,7 +678,7 @@ _test/docker:
 		echo -n "$$dest_tag_consume"; \
 	}; \
 	declare -A dest_labels=(); \
-	dest_labels["first"]="first-val"; \
+	dest_labels["first"]="first-val1"; \
 	dest_labels["second.container.io"]="second_val"; \
 	dest_labels["container.io/val-with-spaces"]="second val"; \
 	dest_labels["val_with_eq"]="f=1;second val=val"; \
@@ -697,6 +697,23 @@ _test/docker:
 		lv="$${labels_of_image[$$lk]}"; \
 		echo_info "  '$$lk' -> '$$lv'"; \
 	done
+
+_test/docker/multiarch: export DOCKER_IMAGE_BUILD_TAG = nmit212/makefile-common:test-multiarch-v1
+_test/docker/multiarch: export DOCKER_IMAGE_BUILD_AND_PUSH = yes
+_test/docker/multiarch: export DOCKER_IMAGE_BUILD_PLATFORMS = linux/amd64,linux/arm64
+_test/docker/multiarch: export DOCKER_IMAGE_BUILD_FILE = $(CURDIR)/.tests/docker/Dockerfile
+_test/docker/multiarch: export DOCKER_IMAGE_BUILD_CONTEXT = $(CURDIR)/.tests/docker
+_test/docker/multiarch: docker/buildx/install-qemu
+	@${INCLUDE_DOCKER_UTILS} \
+	declare -A my_dict=(); \
+	my_dict["FIRST_ARG"]="first"; \
+    my_dict["SECOND_ARG"]="second"; \
+	declare -A dest_labels=(); \
+	id_dest=""; \
+	if ! RES_TAG_DEST_VAR="id_dest" docker_build "$$DOCKER_IMAGE_BUILD_TAG" "my_dict"; then \
+		exit_with_err "Build failed"; \
+	fi; \
+	echo_info "Result id: '$$id_dest'"
  
  _test/yaml/file: install/yq
 	@${INCLUDE_YAML_UTILS} \
